@@ -170,18 +170,21 @@ bool load_bluetooth_name(char* bleName)
   return true;
 }
 
-void try_save_bounded_peer(const hal::ble::gap_addr_t& addr)
+/// Save the bounded peer address. Returns false if the address could not be written
+bool try_save_bounded_peer(const hal::ble::gap_addr_t& addr)
 {
-  // Try to load the bounded address file
   hal::filesystem::HAL_File boundFile;
 
-  // load content, without deletion
+  bool saved = false;
+  // open for writing, without deletion
   if (boundFile.open(BLE_BOUND_PEER_FILE, hal::filesystem::HAL_File::OpenType::WRITE) and boundFile.is_open() and
       boundFile.seek(0))
   {
-    boundFile.write(reinterpret_cast<const uint8_t*>(&addr), sizeof(hal::ble::gap_addr_t));
+    saved = boundFile.write(reinterpret_cast<const uint8_t*>(&addr), sizeof(hal::ble::gap_addr_t)) ==
+            sizeof(hal::ble::gap_addr_t);
   }
   boundFile.close();
+  return saved;
 }
 
 } // namespace __private
@@ -250,10 +253,13 @@ static void on_pairing_done(hal::ble::hal_ble_conn_handle_t conn_handle, hal::bl
 
   // Persist the new owner BEFORE the former keys are deleted: the bound file is otherwise only written at shutdown,
   // and a reset in between would leave the lamp bound to a peer whose keys are already gone (nobody could connect)
-  __private::try_save_bounded_peer(__private::identityAddr);
+  const bool ownerSaved = __private::try_save_bounded_peer(__private::identityAddr);
 
   // The stack keeps the keys of every device that ever paired: only the owner may keep them
-  if (hal::ble::hal_ble_remove_bonds_except(resolvedAddr) != HAL_BLE_SUCCESS)
+  // If the new owner could not be saved, keep the former keys: they are the way back to the previous owner
+  if (not ownerSaved)
+    bsp::lampda_print("[Bond] Could not save the new owner, the former bonds are kept");
+  else if (hal::ble::hal_ble_remove_bonds_except(resolvedAddr) != HAL_BLE_SUCCESS)
     bsp::lampda_print("[Bond] Could not remove the former bonds");
 
   bsp::lampda_print("[Bond] Stored identity type=0x%02X %02X:%02X:%02X:%02X:%02X:%02X",

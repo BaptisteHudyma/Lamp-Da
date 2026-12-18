@@ -107,7 +107,7 @@ with open(out_src, 'w') as of:
                 else:
                     current |= index << (8 - bpp - cbits)
                     cbits += bpp
-        if cbits < 8:
+        if cbits > 0:
             towrite = current & 0xff
             prefix = '     ' if end == '\n' else ''
             count += 1

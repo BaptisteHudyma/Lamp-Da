@@ -117,7 +117,8 @@ int i2c_writeData(
 
   hal::mutex::hal_mutex_unlock(&_I2CMutex);
 
-  return res;
+  // the interface returns 1 on any failure (Wire gives 1 to 5, depending on the error)
+  return res != 0 ? 1 : 0;
 }
 
 int i2c_readData(uint8_t i2cIndex, uint8_t deviceAddr, uint8_t registerAdd, uint8_t size, uint8_t* buf, int stopBit)
@@ -168,7 +169,7 @@ int i2c_xfer_unlocked(
     }
     const auto res = wire->endTransmission((flags & I2C_XFER_STOP) != 0);
     if (res != 0)
-      return res;
+      return 1; // any Wire error is a failure (the interface returns 1)
   }
 
   if (in_size)

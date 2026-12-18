@@ -179,6 +179,8 @@ bool write_file(const char* filePath, const MapType& paramMap, const bool should
     {
       // erase file content
       paramFile.truncate(0);
+      // truncate keeps the cursor at its old position: the next write would pad the file with zeros
+      paramFile.seek(0);
     }
   }
   else
