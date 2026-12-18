@@ -10,6 +10,8 @@
 
 #include "src/system/logic/alerts.h"
 #include "src/system/logic/behavior.h"
+#include "src/system/logic/button_bindings.h"
+#include "src/user/functions.h"
 #include "src/system/logic/statistics_handler.h"
 
 namespace lampda {
@@ -177,7 +179,6 @@ bool write_file(const char* filePath, const MapType& paramMap, const bool should
     {
       // erase file content
       paramFile.truncate(0);
-      paramFile.close();
     }
   }
   else
@@ -376,8 +377,9 @@ bool format()
   // delete the file
   const bool succeeded = hal::filesystem::delete_file(FILENAME_USER);
 
-  // reload the user parameters
-  logic::behavior::read_parameters();
+  // reload only the user side: the boot-time system loading must not run again
+  ::lampda::user::read_parameters();
+  logic::button_bindings::load_from_memory();
 
   return succeeded;
 }

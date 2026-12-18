@@ -383,7 +383,7 @@ TEST_F(BleAccessTest, disconnect_of_a_bonded_lamp_advertises_again)
 }
 
 // Finding 3 of AUDIT.md: a lamp without owner must not accept strangers when started without pairing mode
-TEST_F(BleAccessTest, DISABLED_unbonded_lamp_does_not_advertise_outside_pairing_mode)
+TEST_F(BleAccessTest, unbonded_lamp_does_not_advertise_outside_pairing_mode)
 {
   start_advertising(false);
   EXPECT_FALSE(is_advertising());

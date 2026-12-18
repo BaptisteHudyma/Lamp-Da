@@ -20,7 +20,7 @@ else:
         out_cls = out_cls[:-6]
     out_cls = out_cls[0].upper() + out_cls[1:] + 'ImageTy'
 
-image = Image.open(in_img)
+image = Image.open(in_img).convert('RGB')
 btes = image.tobytes()
 sz = (image.width, image.height)
 
@@ -29,12 +29,8 @@ i = 0
 cancel = False
 for y in range(sz[1]):
     for x in range(sz[0]):
-        if image.mode == 'RGBA':
-            r, g, b = btes[i: i+3]
-            i += 4
-        else:
-            r, g, b = btes[i: i+3]
-            i += 3
+        r, g, b = btes[i: i+3]
+        i += 3
         rgb = (r << 16) | (g << 8) | b
         if rgb not in cmap:
             if len(cmap) == 256 \
@@ -94,12 +90,8 @@ with open(out_src, 'w') as of:
         count = 0
         for y in range(sz[1]):
             for x in range(sz[0]):
-                if image.mode == 'RGBA':
-                    r, g, b = btes[i: i+3]
-                    i += 4
-                else:
-                    r, g, b = btes[i: i+3]
-                    i += 3
+                r, g, b = btes[i: i+3]
+                i += 3
                 rgb = (r << 16) | (g << 8) | b
                 index = cmap[rgb]
                 towrite = None
@@ -135,12 +127,8 @@ with open(out_src, 'w') as of:
         end = '\n'
         for y in range(sz[1]):
             for x in range(sz[0]):
-                if image.mode == 'RGBA':
-                    r, g, b = btes[i: i+3]
-                    i += 4
-                else:
-                    r, g, b = btes[i: i+3]
-                    i += 3
+                r, g, b = btes[i: i+3]
+                i += 3
                 prefix = '     ' if end == '\n' else ''
                 end = '\n' if (x == sz[0] - 1 or x % 16 == 15) else ' '
                 print('%s0x%02x%02x%02x,' % (prefix, r, g, b), file=of,

@@ -113,11 +113,11 @@ int i2c_writeData(
   wire->beginTransmission(deviceAddr);
   wire->write(registerAdd);
   const uint8_t written = wire->write(buf, size);
-  wire->endTransmission(stopBit != 0);
+  const auto res = wire->endTransmission(stopBit != 0);
 
   hal::mutex::hal_mutex_unlock(&_I2CMutex);
 
-  return 0;
+  return res;
 }
 
 int i2c_readData(uint8_t i2cIndex, uint8_t deviceAddr, uint8_t registerAdd, uint8_t size, uint8_t* buf, int stopBit)
@@ -166,7 +166,9 @@ int i2c_xfer_unlocked(
       wire->write(*out);
       out++;
     }
-    wire->endTransmission((flags & I2C_XFER_STOP) != 0);
+    const auto res = wire->endTransmission((flags & I2C_XFER_STOP) != 0);
+    if (res != 0)
+      return res;
   }
 
   if (in_size)

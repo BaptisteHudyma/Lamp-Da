@@ -553,8 +553,8 @@ static void cmd_brightness(const common::cli::ParsedCommand& command)
 /// Enable of update the sunset timer
 static void cmd_sunset(const common::cli::ParsedCommand& command)
 {
-  uint16_t timeMinutes = 0;
-  if (common::cli::argument::parse_uint16(command, 0, timeMinutes) && timeMinutes > 0)
+  uint8_t timeMinutes = 0;
+  if (common::cli::argument::parse_uint8(command, 0, timeMinutes) && timeMinutes > 0)
   {
     // lamp will turn on if not already turned on
     if (not logic::behavior::is_in_output_state())
@@ -593,8 +593,8 @@ static void cmd_set_sunset_time(const common::cli::ParsedCommand& command)
 /// Enable of update the sunrise timer
 static void cmd_sunrise(const common::cli::ParsedCommand& command)
 {
-  uint16_t timeMinutes = 0;
-  if (common::cli::argument::parse_uint16(command, 0, timeMinutes) && timeMinutes > 0)
+  uint8_t timeMinutes = 0;
+  if (common::cli::argument::parse_uint8(command, 0, timeMinutes) && timeMinutes > 0)
   {
     logic::sunrise_timer.add_time_minutes(timeMinutes);
     return;

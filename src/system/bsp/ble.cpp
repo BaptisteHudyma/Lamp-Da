@@ -530,6 +530,10 @@ void start_advertising(bool allowUnknownConnections)
     return;
   }
 
+  // not pairing and nobody paired: nobody is allowed to connect
+  if (not __private::hasBondedPeer)
+    return;
+
   // no need to start again
   if (is_advertising())
     return;
