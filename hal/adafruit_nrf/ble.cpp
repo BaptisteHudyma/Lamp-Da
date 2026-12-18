@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <bluefruit.h>
+#include <InternalFileSystem.h>
 #include <cstring>
 
 namespace lampda {
@@ -296,119 +297,6 @@ int32_t hal_ble_add_characteristic(hal_ble_characteristic_t* characteristic)
   return HAL_BLE_SUCCESS;
 }
 
-int32_t hal_ble_set_characteristic_value(hal_ble_char_handle_t char_handle, const uint8_t* data, uint16_t length)
-{
-  if (!data || length == 0)
-  {
-    return HAL_BLE_ERROR_INVALID_PARAM;
-  }
-
-  if (!hal_ble_state.initialized)
-  {
-    return HAL_BLE_ERROR_NOT_INIT;
-  }
-
-  /* Find characteristic by handle */
-  for (uint8_t i = 0; i < hal_ble_state.gatt_count; i++)
-  {
-    if (get_characteristic_handle(hal_ble_state.gatt_map[i].characteristic) == char_handle)
-    {
-      BLECharacteristic* chr = hal_ble_state.gatt_map[i].characteristic;
-      chr->write(data, length);
-      return HAL_BLE_SUCCESS;
-    }
-  }
-
-  return HAL_BLE_ERROR_INVALID_PARAM;
-}
-
-int32_t hal_ble_get_characteristic_value(hal_ble_char_handle_t char_handle, uint8_t* data, uint16_t max_length)
-{
-  if (!data || max_length == 0)
-  {
-    return HAL_BLE_ERROR_INVALID_PARAM;
-  }
-
-  if (!hal_ble_state.initialized)
-  {
-    return HAL_BLE_ERROR_NOT_INIT;
-  }
-
-  /* Find characteristic by handle */
-  for (uint8_t i = 0; i < hal_ble_state.gatt_count; i++)
-  {
-    if (get_characteristic_handle(hal_ble_state.gatt_map[i].characteristic) == char_handle)
-    {
-      BLECharacteristic* chr = hal_ble_state.gatt_map[i].characteristic;
-      uint16_t len = chr->read(data, max_length);
-      return (int32_t)len;
-    }
-  }
-
-  return HAL_BLE_ERROR_INVALID_PARAM;
-}
-
-/* ========== Notifications & Indications ========== */
-
-int32_t hal_ble_notify(hal_ble_char_handle_t char_handle, const uint8_t* data, uint16_t length)
-{
-  if (!data || length == 0)
-  {
-    return HAL_BLE_ERROR_INVALID_PARAM;
-  }
-
-  if (!hal_ble_state.initialized)
-  {
-    return HAL_BLE_ERROR_NOT_INIT;
-  }
-
-  /* Find characteristic by handle */
-  for (uint8_t i = 0; i < hal_ble_state.gatt_count; i++)
-  {
-    if (get_characteristic_handle(hal_ble_state.gatt_map[i].characteristic) == char_handle)
-    {
-      BLECharacteristic* chr = hal_ble_state.gatt_map[i].characteristic;
-
-      /* Bluefruit notify sends to all connected centrals */
-      chr->notify(data, length);
-      return HAL_BLE_SUCCESS;
-    }
-  }
-
-  return HAL_BLE_ERROR_INVALID_PARAM;
-}
-
-int32_t hal_ble_indicate(hal_ble_conn_handle_t conn_handle,
-                         hal_ble_char_handle_t char_handle,
-                         const uint8_t* data,
-                         uint16_t length)
-{
-  if (!data || length == 0)
-  {
-    return HAL_BLE_ERROR_INVALID_PARAM;
-  }
-
-  if (!hal_ble_state.initialized)
-  {
-    return HAL_BLE_ERROR_NOT_INIT;
-  }
-
-  /* Find characteristic by handle */
-  for (uint8_t i = 0; i < hal_ble_state.gatt_count; i++)
-  {
-    if (get_characteristic_handle(hal_ble_state.gatt_map[i].characteristic) == char_handle)
-    {
-      BLECharacteristic* chr = hal_ble_state.gatt_map[i].characteristic;
-
-      /* Bluefruit indicate sends to specific connection */
-      chr->indicate(data, length);
-      return HAL_BLE_SUCCESS;
-    }
-  }
-
-  return HAL_BLE_ERROR_INVALID_PARAM;
-}
-
 /* ========== Advertising Control ========== */
 
 int32_t hal_ble_start_advertising(const hal_ble_adv_params_t* adv_params)
@@ -588,77 +476,61 @@ int32_t hal_ble_clear_bonds(void)
   return HAL_BLE_SUCCESS;
 }
 
-/* ========== Device Information ========== */
-
-int32_t hal_ble_set_device_name(const char* name)
-{
-  const auto strLenght = strlen(name);
-  if (!name || strLenght == 0)
-  {
-    return HAL_BLE_ERROR_INVALID_PARAM;
-  }
-
-  if (strLenght > HAL_BLE_MAX_DEVICE_NAME_LEN)
-  {
-    return HAL_BLE_ERROR_INVALID_PARAM;
-  }
-
-  if (!hal_ble_state.initialized)
-  {
-    return HAL_BLE_ERROR_NOT_INIT;
-  }
-
-  Bluefruit.setName(name);
-  return HAL_BLE_SUCCESS;
-}
-
-int32_t hal_ble_get_device_name(char* name, uint16_t max_length)
-{
-  if (!name || max_length == 0)
-  {
-    return HAL_BLE_ERROR_INVALID_PARAM;
-  }
-
-  if (!hal_ble_state.initialized)
-  {
-    return HAL_BLE_ERROR_NOT_INIT;
-  }
-
-  char dev_name[64];
-  uint16_t len = Bluefruit.getName(dev_name, 32);
-  if (len > max_length)
-  {
-    len = max_length;
-  }
-
-  strncpy(name, dev_name, len);
-  name[len] = '\0';
-
-  return (int32_t)len;
-}
-
-int32_t hal_ble_set_tx_power(int8_t tx_power_dbm)
+int32_t hal_ble_remove_bonds_except(const gap_addr_t& keep)
 {
   if (!hal_ble_state.initialized)
   {
     return HAL_BLE_ERROR_NOT_INIT;
   }
 
-  /* Bluefruit: set TX power */
-  Bluefruit.setTxPower(tx_power_dbm);
+  using namespace Adafruit_LittleFS_Namespace;
 
-  return HAL_BLE_SUCCESS;
-}
+  // same format as the core bond files: peer address, most significant byte first
+  char keepName[13];
+  snprintf(keepName,
+           sizeof(keepName),
+           "%02X%02X%02X%02X%02X%02X",
+           keep.addr[0],
+           keep.addr[1],
+           keep.addr[2],
+           keep.addr[3],
+           keep.addr[4],
+           keep.addr[5]);
 
-int8_t hal_ble_get_tx_power(void)
-{
-  if (!hal_ble_state.initialized)
+  // never remove anything if the bond to keep is not there
+  char keepPath[sizeof(BOND_DIR_PRPH) + sizeof(keepName)];
+  snprintf(keepPath, sizeof(keepPath), "%s/%s", BOND_DIR_PRPH, keepName);
+  if (!InternalFS.exists(keepPath))
   {
-    return 0;
+    return HAL_BLE_ERROR_GENERIC;
   }
 
-  /* Bluefruit: get TX power (may not be available; return 0 as default) */
-  return 0; /* Placeholder: Bluefruit doesn't expose getter directly */
+  // Do not remove files while iterating the directory: find one, remove it, start again
+  constexpr uint8_t maxRemovedBonds = 32;
+  for (uint8_t i = 0; i < maxRemovedBonds; i++)
+  {
+    char otherPath[sizeof(BOND_DIR_PRPH) + sizeof(keepName)];
+    otherPath[0] = '\0';
+    {
+      File dir(BOND_DIR_PRPH, FILE_O_READ, InternalFS);
+      File file(InternalFS);
+      while (otherPath[0] == '\0' && (file = dir.openNextFile(FILE_O_READ)))
+      {
+        if (!file.isDirectory() && strcmp(file.name(), keepName) != 0)
+        {
+          snprintf(otherPath, sizeof(otherPath), "%s/%s", BOND_DIR_PRPH, file.name());
+        }
+        file.close();
+      }
+      dir.close();
+    }
+
+    if (otherPath[0] == '\0')
+      return HAL_BLE_SUCCESS;
+
+    InternalFS.remove(otherPath);
+  }
+  return HAL_BLE_ERROR_GENERIC;
 }
 
 /* ========== Debugging & Status ========== */
@@ -671,38 +543,6 @@ uint8_t hal_ble_get_connection_count(void)
   }
 
   return Bluefruit.connected();
-}
-
-bool hal_ble_is_connected(hal_ble_conn_handle_t conn_handle)
-{
-  if (!hal_ble_state.initialized)
-  {
-    return false;
-  }
-
-  return Bluefruit.Periph.connected(conn_handle);
-}
-
-int8_t hal_ble_get_rssi(hal_ble_conn_handle_t conn_handle)
-{
-  if (!hal_ble_state.initialized)
-  {
-    return 0;
-  }
-
-  if (conn_handle == HAL_BLE_INVALID_HANDLE)
-  {
-    return 0;
-  }
-
-  BLEConnection* conn = Bluefruit.Connection(conn_handle);
-  if (conn == nullptr)
-  {
-    return 0;
-  }
-
-  /* Bluefruit: get RSSI */
-  return conn->getRssi();
 }
 
 hal_ble_adress_type convert_address_type(uint8_t addressType)
@@ -781,25 +621,6 @@ bool hal_ble_can_load_bound_key(hal_ble_conn_handle_t conn_handle)
 
   bond_keys_t ltkey;
   return conn->loadBondKey(&ltkey);
-}
-
-/* ========== Platform Capabilities ========== */
-
-bool hal_ble_has_feature(hal_ble_feature_t feature)
-{
-  switch (feature)
-  {
-    case hal_ble_feature_t::HAL_BLE_FEATURE_BONDING:
-      return true;
-    case hal_ble_feature_t::HAL_BLE_FEATURE_LE_SECURE_CONNECTIONS:
-      return true; /* NRF52840 supports LE Secure Connections */
-    case hal_ble_feature_t::HAL_BLE_FEATURE_DLE:
-      return true; /* Data Length Extension available */
-    case hal_ble_feature_t::HAL_BLE_FEATURE_MULTI_ROLE:
-      return true; /* NRF52840 supports simultaneous roles */
-    default:
-      return false;
-  }
 }
 
 /* ========== Internal Callbacks ========== */
