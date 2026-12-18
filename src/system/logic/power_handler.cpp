@@ -1038,7 +1038,6 @@ bool go_to_output_mode()
     ::lampda::bsp::powerDelivery::suspend_pd_state_machine();
     ::lampda::bsp::powerDelivery::force_set_to_source_mode(false);
     ::lampda::bsp::powerDelivery::allow_otg(false);
-    set_otg_parameters(0, 0);
 
     return __private::switch_state(PowerStates::OUTPUT_VOLTAGE_MODE);
   }

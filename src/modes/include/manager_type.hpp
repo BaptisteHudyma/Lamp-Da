@@ -846,6 +846,17 @@ template<typename Config, typename AllGroups, uint8_t hiddenGroupsCount> struct 
     return value;
   }
 
+  /// Return the mode count of the given group (0 if the group does not exist)
+  static uint8_t get_modes_count_of_group(const uint8_t groupId)
+  {
+    uint8_t value = 0;
+    details::unroll<nbGroupsTotal>([&](auto Idx) LMBD_INLINE {
+      if (Idx == groupId)
+        value = GroupAt<Idx>::nbModes;
+    });
+    return value;
+  }
+
   /// Callback called on a group activation
   static void enter_group(auto& ctx, const uint8_t value)
   {

@@ -21,7 +21,7 @@ $(BUILD_DIR)/CMakeCache:
 
 $(BUILD_DIR)/tests: $(BUILD_DIR)/CMakeCache
 	@echo; echo " --- $@"
-	cd $(BUILD_DIR) && make -j
+	cd $(BUILD_DIR) && make -j$(or $(LMBD_JOBS),$(shell nproc))
 	@echo " --- ok: $*"
 
 tests: check-dirs $(BUILD_DIR)/tests

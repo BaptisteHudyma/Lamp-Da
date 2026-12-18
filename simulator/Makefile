@@ -44,7 +44,7 @@ $(BUILD_DIR)/CMakeCache.txt:
 		cmake $(LMBD_ROOT_DIR)/simulator -DLMBD_ROOT_DIR=$(LMBD_ROOT_DIR)
 
 $(BUILD_DIR)/%-simulator: $(BUILD_DIR)/CMakeCache.txt
-	cd $(BUILD_DIR) && make -j $*-simulator
+	cd $(BUILD_DIR) && make -j$(or $(LMBD_JOBS),$(shell nproc)) $*-simulator
 	@echo " --- ok: $*"
 
 %-simulator: check-dirs check-deps $(BUILD_DIR)/%-simulator
