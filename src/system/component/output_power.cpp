@@ -31,7 +31,8 @@ void write_voltage(const uint16_t voltage_mv)
 
 void write_temporary_output_limits(const uint16_t voltage_mv, const uint16_t current_ma, const uint32_t timeout_ms)
 {
-  const uint16_t realTimeout_ms = min<uint16_t>(5000, static_cast<uint16_t>(timeout_ms));
+  // clamp before narrowing: a cast first would wrap a long timeout to a tiny one
+  const uint16_t realTimeout_ms = static_cast<uint16_t>(min<uint32_t>(5000, timeout_ms));
   //
   logic::power::set_temporary_output(voltage_mv, current_ma, realTimeout_ms);
 }

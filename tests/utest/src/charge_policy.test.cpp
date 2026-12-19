@@ -5,6 +5,7 @@
 
 #include "src/system/component/battery.h"
 #include "src/system/component/charge_policy.h"
+#include "src/system/utils/charge_temperature.h"
 #include "src/system/utils/constants.h"
 
 namespace lampda {
@@ -210,6 +211,108 @@ TEST(charge_policy, invalid_balancer_ignores_the_cell_voltages)
   EXPECT_TRUE(limiter.update(1000, in));
 }
 
+namespace {
+/// Charging at a safe voltage, at the given battery temperature
+policy::Inputs charging_at_temperature(const int16_t temperature_c)
+{
+  auto in = charging_at(3800, 1600);
+  in.isTemperatureValid = true;
+  in.temperature_c = temperature_c;
+  return in;
+}
+} // namespace
+
+TEST(charge_policy, cold_battery_is_not_charged)
+{
+  policy::ChargeLimiter limiter;
+  EXPECT_FALSE(limiter.update(1000, charging_at_temperature(-1)));
+  EXPECT_TRUE(limiter.is_temperature_stopped());
+  EXPECT_FALSE(limiter.update(1100, charging_at_temperature(-15)));
+}
+
+TEST(charge_policy, hot_battery_is_not_charged)
+{
+  policy::ChargeLimiter limiter;
+  EXPECT_FALSE(limiter.update(1000, charging_at_temperature(physical_constants::maxChargeTemp_c + 1)));
+  EXPECT_TRUE(limiter.is_temperature_stopped());
+}
+
+TEST(charge_policy, temperature_window_is_inclusive)
+{
+  policy::ChargeLimiter limiter;
+  EXPECT_TRUE(limiter.update(1000, charging_at_temperature(physical_constants::minChargeTemp_c)));
+  EXPECT_TRUE(limiter.update(1100, charging_at_temperature(physical_constants::maxChargeTemp_c)));
+}
+
+TEST(charge_policy, temperature_stop_has_an_hysteresis)
+{
+  policy::ChargeLimiter limiter;
+  uint32_t time = 1000;
+  EXPECT_FALSE(limiter.update(time, charging_at_temperature(-3)));
+  // back in the window, but not far enough
+  EXPECT_FALSE(limiter.update(time += 100, charging_at_temperature(physical_constants::minChargeTemp_c)));
+  EXPECT_FALSE(limiter.update(time += 100,
+                              charging_at_temperature(physical_constants::minChargeTemp_c +
+                                                      physical_constants::chargeTempHysteresis_c - 1)));
+  EXPECT_TRUE(limiter.update(
+          time += 100,
+          charging_at_temperature(physical_constants::minChargeTemp_c + physical_constants::chargeTempHysteresis_c)));
+  EXPECT_FALSE(limiter.is_temperature_stopped());
+}
+
+TEST(charge_policy, unknown_temperature_does_not_block_the_charge)
+{
+  // battery recovery: the balancer is not running yet, the charge must start to power it
+  policy::ChargeLimiter limiter;
+  auto in = charging_at_temperature(-20);
+  in.isTemperatureValid = false;
+  EXPECT_TRUE(limiter.update(1000, in));
+}
+
+TEST(charge_policy, lost_temperature_keeps_a_cold_stop)
+{
+  policy::ChargeLimiter limiter;
+  EXPECT_FALSE(limiter.update(1000, charging_at_temperature(-5)));
+  auto in = charging_at_temperature(20);
+  in.isTemperatureValid = false;
+  EXPECT_FALSE(limiter.update(1100, in));
+  EXPECT_TRUE(limiter.update(1200, charging_at_temperature(20)));
+}
+
+TEST(charge_policy, no_end_of_charge_while_temperature_stopped)
+{
+  policy::ChargeLimiter limiter;
+  uint32_t time = 1000;
+  // end of charge in progress, in the window
+  policy::Inputs in = charging_at(4050, 100);
+  in.level = policy::fullLevel;
+  in.isTemperatureValid = true;
+  in.temperature_c = physical_constants::maxChargeTemp_c;
+  ASSERT_TRUE(run_for(limiter, time, in, policy::endOfChargeDeglitch_ms - 1000));
+
+  // too hot: stopped, and the end of charge is never evaluated, even for much longer than the deglitch
+  in.temperature_c = physical_constants::maxChargeTemp_c + 1;
+  EXPECT_FALSE(run_for(limiter, time, in, policy::endOfChargeDeglitch_ms * 3));
+  EXPECT_FALSE(limiter.is_full());
+  EXPECT_TRUE(limiter.is_temperature_stopped());
+
+  // back in the window: the deglitch starts over
+  in.temperature_c = physical_constants::maxChargeTemp_c - physical_constants::chargeTempHysteresis_c;
+  EXPECT_TRUE(run_for(limiter, time, in, policy::endOfChargeDeglitch_ms - 1000));
+  EXPECT_FALSE(limiter.is_full());
+}
+
+TEST(charge_policy, over_voltage_still_wins_in_the_temperature_window)
+{
+  policy::ChargeLimiter limiter;
+  auto in = charging_cells(4300, 4100, 4100, 1000);
+  in.isTemperatureValid = true;
+  in.temperature_c = 20;
+  EXPECT_FALSE(limiter.update(1000, in));
+  EXPECT_TRUE(limiter.is_over_voltage_stopped());
+  EXPECT_FALSE(limiter.is_temperature_stopped());
+}
+
 TEST(charge_policy, time_wrap_around)
 {
   policy::ChargeLimiter limiter;
@@ -217,6 +320,59 @@ TEST(charge_policy, time_wrap_around)
   const auto full = charging_at(4100, 100);
   EXPECT_FALSE(run_for(limiter, time, full, policy::endOfChargeDeglitch_ms + 200));
   EXPECT_TRUE(limiter.is_full());
+}
+
+} // namespace lampda
+
+namespace lampda {
+
+TEST(charge_temperature, factor_is_full_in_the_middle_of_the_window)
+{
+  for (float t = physical_constants::coldDeratingEnd_c; t <= physical_constants::hotDeratingStart_c; t += 1.0f)
+    EXPECT_FLOAT_EQ(physical_constants::charge_current_factor(t), 1.0f) << t;
+}
+
+TEST(charge_temperature, factor_decreases_when_hot)
+{
+  float previous = 1.0f;
+  for (float t = physical_constants::hotDeratingStart_c; t <= physical_constants::maxChargeTemp_c; t += 1.0f)
+  {
+    const float f = physical_constants::charge_current_factor(t);
+    EXPECT_LE(f, previous) << t;
+    previous = f;
+  }
+  EXPECT_FLOAT_EQ(previous, physical_constants::hotChargeFactor);
+}
+
+TEST(charge_temperature, factor_increases_when_cold)
+{
+  EXPECT_FLOAT_EQ(physical_constants::charge_current_factor(physical_constants::minChargeTemp_c),
+                  physical_constants::coldChargeFactor);
+  float previous = 0.0f;
+  for (float t = physical_constants::minChargeTemp_c; t <= physical_constants::coldDeratingEnd_c; t += 1.0f)
+  {
+    const float f = physical_constants::charge_current_factor(t);
+    EXPECT_GE(f, previous) << t;
+    previous = f;
+  }
+}
+
+TEST(charge_temperature, factor_is_clamped_outside_of_the_window)
+{
+  EXPECT_FLOAT_EQ(physical_constants::charge_current_factor(-30.0f), physical_constants::coldChargeFactor);
+  EXPECT_FLOAT_EQ(physical_constants::charge_current_factor(100.0f), physical_constants::hotChargeFactor);
+}
+
+TEST(charge_temperature, derated_hot_charge_is_not_an_end_of_charge)
+{
+  // hottest allowed charge, almost full battery, current at the derated maximum
+  const uint16_t derated_mA = static_cast<uint16_t>(physical_constants::hotChargeFactor *
+                                                    physical_constants::batteryMaxChargeCurrent_mA);
+  policy::Inputs in = charging_at(physical_constants::maxSafeLiionVoltage_mV - 20, derated_mA);
+  in.level = policy::fullLevel;
+  in.isTemperatureValid = true;
+  in.temperature_c = physical_constants::maxChargeTemp_c;
+  EXPECT_FALSE(policy::is_end_of_charge(in));
 }
 
 } // namespace lampda

@@ -219,7 +219,9 @@ bool read_parameters()
     }
 
     uint32_t buttonPin = 0;
-    if (bsp::filesystem::system::get_value(buttonPinKey, buttonPin) and buttonPin > 0)
+    // only the user gpios can be a button: any other value would reconfigure a signal or a power gate pin
+    if (bsp::filesystem::system::get_value(buttonPinKey, buttonPin) and buttonPin > 0 and
+        buttonPin <= static_cast<uint32_t>(hal::gpio::DigitalPin::GPIO::gpio7))
     {
       component::button::set_button_pin(static_cast<hal::gpio::DigitalPin::GPIO>(buttonPin));
     }

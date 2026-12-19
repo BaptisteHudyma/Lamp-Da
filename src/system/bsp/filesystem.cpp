@@ -1,6 +1,7 @@
 #include "filesystem.h"
 
 #include <etl/map.h>
+#include <etl/string.h>
 
 #include "src/system/hal/filesystem.h"
 #include "src/system/hal/time.h"
@@ -22,8 +23,6 @@ namespace filesystem {
 static constexpr const char* const FILENAME_USER = "/.lampda.par";
 /// store lamp internal parameters, that should not be erased
 static constexpr const char* const FILENAME_INTERNAL = "/.internal.par";
-
-size_t lastUserParameterSize = 0;
 
 // Map have a fixed max size here, they can be made greater if needed
 etl::map<uint32_t, uint32_t, 128> _userParametersValueMap;
@@ -166,24 +165,21 @@ template<typename MapType> bool read_file_content(const char* fileName, MapType&
   return false;
 }
 
-template<typename MapType>
-bool write_file(const char* filePath, const MapType& paramMap, const bool shouldEraseFirst = false)
+/**
+ * \brief Save the parameters in \p filePath
+ * The values are written in a temporary file that then replaces the real one: a power loss while saving leaves the
+ * previous file intact, and no stale entry of an older, longer file stays at the end.
+ */
+template<typename MapType> bool write_file(const char* filePath, const MapType& paramMap)
 {
-  // check if it exists
+  etl::string<48> tmpPath(filePath);
+  tmpPath.append(".tmp");
+
+  // a previous save may have been interrupted: start from an empty file
+  hal::filesystem::delete_file(tmpPath.c_str());
+
   hal::filesystem::HAL_File paramFile;
-  if (paramFile.open(filePath, hal::filesystem::HAL_File::OpenType::WRITE) and paramFile.is_open())
-  {
-    if (not shouldEraseFirst)
-      paramFile.seek(0); // return to the begining of the file
-    else
-    {
-      // erase file content
-      paramFile.truncate(0);
-      // truncate keeps the cursor at its old position: the next write would pad the file with zeros
-      paramFile.seek(0);
-    }
-  }
-  else
+  if (not paramFile.open(tmpPath.c_str(), hal::filesystem::HAL_File::OpenType::WRITE) or not paramFile.is_open())
   {
     // error. the file should have been opened
     bsp::lampda_print("file system error, resetting file format");
@@ -191,31 +187,34 @@ bool write_file(const char* filePath, const MapType& paramMap, const bool should
     // hardcore, format the entire file system.
     // Keep the cached parameters: they are the values to save, and resetting them would write defaults instead
     format_storage();
+
+    paramFile.open(tmpPath.c_str(), hal::filesystem::HAL_File::OpenType::WRITE);
   }
 
   if (not paramFile.is_open())
-    paramFile.open(filePath, hal::filesystem::HAL_File::OpenType::WRITE);
-  if (paramFile.is_open())
   {
-    for (const auto& keyval: paramMap)
-    {
-      KeyValToByteArray converter;
-      converter.kv.key = keyval.first;
-      converter.kv.value = keyval.second;
-      // write the data converted to a byte array
-      paramFile.write(converter.data, sizeOfData);
-    }
-    paramFile.close();
-  }
-  else
-  {
-    // error. the file should have been opened
     bsp::lampda_print("file creation failed, system parameters wont be stored");
     return false;
   }
 
+  bool isWriteComplete = true;
+  for (const auto& keyval: paramMap)
+  {
+    KeyValToByteArray converter;
+    converter.kv.key = keyval.first;
+    converter.kv.value = keyval.second;
+    // write the data converted to a byte array
+    isWriteComplete = isWriteComplete and paramFile.write(converter.data, sizeOfData) == sizeOfData;
+  }
   paramFile.close();
-  return true;
+
+  if (isWriteComplete and hal::filesystem::rename_file(tmpPath.c_str(), filePath))
+    return true;
+
+  // keep the previous file
+  bsp::lampda_print("could not replace %s", filePath);
+  hal::filesystem::delete_file(tmpPath.c_str());
+  return false;
 }
 
 } // namespace __internal
@@ -351,18 +350,11 @@ uint32_t dropMatchingKeys(const uint32_t bitMatch, const uint32_t bitSelect)
   return old_size - c.size();
 }
 
-void clear_cached()
-{
-  lastUserParameterSize = _userParametersValueMap.size();
-  _userParametersValueMap.clear();
-}
+void clear_cached() { _userParametersValueMap.clear(); }
 
 void write_to_file()
 {
-  // user first
-  const bool shouldEraseFile = lastUserParameterSize > _userParametersValueMap.size();
-  const bool userParameterWriteSuccess =
-          __internal::write_file(FILENAME_USER, _userParametersValueMap, shouldEraseFile);
+  const bool userParameterWriteSuccess = __internal::write_file(FILENAME_USER, _userParametersValueMap);
   if (not userParameterWriteSuccess)
   {
     logic::alerts::manager.raise(logic::alerts::Type::HARDWARE_ALERT);
