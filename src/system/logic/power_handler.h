@@ -72,8 +72,9 @@ bool go_to_error();
  *
  * This is just an information, that will be used when the state machine reaches the OUTPUT_VOLTAGE_MODE state.
  * \param[in] outputVoltage_mV Desired output voltage, in millivolts
+ * \return false if the voltage was refused (fixed output lamps)
  */
-void set_output_voltage_mv(const uint16_t outputVoltage_mV);
+bool set_output_voltage_mv(const uint16_t outputVoltage_mV);
 /**
  * \brief Set the desired maximum output current of the charger.
  * This is just an information, that will be used when the state machine reaches the OUTPUT_VOLTAGE_MODE state.

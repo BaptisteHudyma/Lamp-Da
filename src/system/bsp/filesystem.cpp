@@ -1,7 +1,6 @@
 #include "filesystem.h"
 
 #include <etl/map.h>
-#include <etl/string.h>
 
 #include "src/system/hal/filesystem.h"
 #include "src/system/hal/time.h"
@@ -167,24 +166,25 @@ template<typename MapType> bool read_file_content(const char* fileName, MapType&
 
 /**
  * \brief Save the parameters in \p filePath
- * The values are written in a temporary file that then replaces the real one: a power loss while saving leaves the
- * previous file intact, and no stale entry of an older, longer file stays at the end.
+ * The file is rewritten in place: littlefs only commits the new content when the file is closed, so a power loss while
+ * saving leaves the previous file. A temporary file and a rename would make each save much slower (flash erases).
  */
 template<typename MapType> bool write_file(const char* filePath, const MapType& paramMap)
 {
-  etl::string<48> tmpPath(filePath);
-  tmpPath.append(".tmp");
-
-  // a previous save may have been interrupted: start from an empty file
-  hal::filesystem::delete_file(tmpPath.c_str());
-
   hal::filesystem::HAL_File paramFile;
-  if (not paramFile.open(tmpPath.c_str(), hal::filesystem::HAL_File::OpenType::WRITE) or not paramFile.is_open())
+  if (not paramFile.open(filePath, hal::filesystem::HAL_File::OpenType::WRITE) or not paramFile.is_open())
   {
     // the existing files may still be fine: formatting is a recovery done at load time, not here
     bsp::lampda_print("file creation failed, system parameters wont be stored");
     return false;
   }
+
+  // a shorter list must not leave the entries of the old one at the end of the file
+  const size_t newSize = paramMap.size() * sizeOfData;
+  if (paramFile.size() > newSize)
+    paramFile.truncate(0);
+  // truncate keeps the cursor at its old position: the next write would pad the file with zeros
+  paramFile.seek(0);
 
   bool isWriteComplete = true;
   for (const auto& keyval: paramMap)
@@ -197,22 +197,9 @@ template<typename MapType> bool write_file(const char* filePath, const MapType& 
   }
   paramFile.close();
 
-  // close() does not report errors: check that the whole content reached the file before replacing the real one
-  if (isWriteComplete)
-  {
-    hal::filesystem::HAL_File check;
-    isWriteComplete = check.open(tmpPath.c_str(), hal::filesystem::HAL_File::OpenType::READ) and
-                      check.size() == paramMap.size() * sizeOfData;
-    check.close();
-  }
-
-  if (isWriteComplete and hal::filesystem::rename_file(tmpPath.c_str(), filePath))
-    return true;
-
-  // keep the previous file
-  bsp::lampda_print("could not replace %s", filePath);
-  hal::filesystem::delete_file(tmpPath.c_str());
-  return false;
+  if (not isWriteComplete)
+    bsp::lampda_print("could not write %s", filePath);
+  return isWriteComplete;
 }
 
 } // namespace __internal

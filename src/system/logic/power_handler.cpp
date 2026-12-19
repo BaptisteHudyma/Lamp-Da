@@ -1125,7 +1125,7 @@ bool go_to_error()
   return true;
 }
 
-void set_output_voltage_mv(const uint16_t outputVoltage_mV)
+bool set_output_voltage_mv(const uint16_t outputVoltage_mV)
 {
   if constexpr (stripInputMinVoltage_mV == stripInputMaxVoltage_mV)
   {
@@ -1137,13 +1137,14 @@ void set_output_voltage_mv(const uint16_t outputVoltage_mV)
       bsp::lampda_print("Refused output voltage %dmV: this lamp has a fixed output voltage", outputVoltage_mV);
       OutputLimitsLock lock;
       _temporaryOutput.duration_ms = 0;
-      return;
+      return false;
     }
   }
 
   OutputLimitsLock lock;
   _temporaryOutput.duration_ms = 0;
   _outputVoltage_mV = outputVoltage_mV;
+  return true;
 }
 
 void set_output_max_current_mA(const uint16_t outputCurrent_mA)

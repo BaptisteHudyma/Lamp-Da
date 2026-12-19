@@ -734,9 +734,9 @@ void loop(const bool isChargeOk)
       // set max charge current
       const float coreTemp = hal::registers::read_CPU_temperature_degreesC();
       // the charge policy stops the charge on the battery temperature, this is the safety for the die temperature
-      float reducer = coreTemp >= physical_constants::maxSystemTemp_c ?
-                              0.0f :
-                              physical_constants::charge_current_factor(coreTemp);
+      // die temperature: no reduction below 40 degrees, 0 at the max system temperature
+      float reducer = lmpd_constrain<float>(
+              lmpd_map<float>(coreTemp, 40.0f, physical_constants::maxSystemTemp_c, 1.0f, 0.0f), 0.0f, 1.0f);
       // the battery temperature derating, when the measure is available and plausible
       const auto& balancerStatus = bsp::balancer::get_status();
       if (balancerStatus.is_valid() and balancerStatus.temperature_degrees >= -40 and
