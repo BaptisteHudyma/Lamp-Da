@@ -68,7 +68,16 @@ void format_file_system()
   InternalFS.format();
 }
 
-bool delete_file(const char* fname) { return InternalFS.remove(fname); }
+bool delete_file(const char* fname)
+{
+  return __private::setup_shared_filesystem_instance() and InternalFS.remove(fname);
+}
+
+// littlefs replaces an existing file atomically
+bool rename_file(const char* from, const char* to)
+{
+  return __private::setup_shared_filesystem_instance() and InternalFS.rename(from, to);
+}
 
 /**
  *

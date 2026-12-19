@@ -39,6 +39,16 @@ bool delete_file(const char* fname)
   return remove(filename) == 0;
 }
 
+bool rename_file(const char* from, const char* to)
+{
+  char fromName[256];
+  char toName[256];
+  snprintf(fromName, sizeof(fromName), ".%s", from);
+  snprintf(toName, sizeof(toName), ".%s", to);
+
+  return rename(fromName, toName) == 0;
+}
+
 HAL_File::HAL_File() { mInternalFile = std::make_shared<FileInternalTy>(); }
 
 HAL_File::~HAL_File()
@@ -65,7 +75,7 @@ bool HAL_File::open(const char* fname, const HAL_File::OpenType& mode)
       mInternalFile->filemode = "r+";
       break;
     case OpenType::WRITE:
-      mInternalFile->filemode = "w+";
+      mInternalFile->filemode = "r+";
       break;
     default:
       return false;
@@ -74,6 +84,11 @@ bool HAL_File::open(const char* fname, const HAL_File::OpenType& mode)
   snprintf(mInternalFile->filename, sizeof(mInternalFile->filename), ".%s", fname);
 
   mInternalFile->file = fopen(mInternalFile->filename, mInternalFile->filemode);
+  if (mInternalFile->file == nullptr and mode == OpenType::WRITE)
+  {
+    // like the board: open for write keeps the content of an existing file, and creates a missing one
+    mInternalFile->file = fopen(mInternalFile->filename, "w+");
+  }
   if (mInternalFile->file == nullptr)
   {
     fprintf(stderr, "fopen: failed with %s %s\n", mInternalFile->filename, mInternalFile->filemode);
