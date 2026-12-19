@@ -8,6 +8,7 @@
 #include "src/system/hal/registers.h"
 
 #include "src/system/bsp/text_out.h"
+#include "src/system/bsp/balancer.h"
 
 #include "src/system/component/battery.h"
 
@@ -733,9 +734,17 @@ void loop(const bool isChargeOk)
       // set max charge current
       const float coreTemp = hal::registers::read_CPU_temperature_degreesC();
       // the charge policy stops the charge on the battery temperature, this is the safety for the die temperature
-      const float reducer = coreTemp >= physical_constants::maxSystemTemp_c ?
-                                    0.0f :
-                                    physical_constants::charge_current_factor(coreTemp);
+      float reducer = coreTemp >= physical_constants::maxSystemTemp_c ?
+                              0.0f :
+                              physical_constants::charge_current_factor(coreTemp);
+      // the battery temperature derating, when the measure is available and plausible
+      const auto& balancerStatus = bsp::balancer::get_status();
+      if (balancerStatus.is_valid() and balancerStatus.temperature_degrees >= -40 and
+          balancerStatus.temperature_degrees <= 125)
+      {
+        const float batteryFactor = physical_constants::charge_current_factor(balancerStatus.temperature_degrees);
+        reducer = reducer < batteryFactor ? reducer : batteryFactor;
+      }
       // write the reduced current
       chargerIcRegisters.chargeCurrent.set(static_cast<uint16_t>(reducer * powerLimits_s.maxChargingCurrent_mA));
     }

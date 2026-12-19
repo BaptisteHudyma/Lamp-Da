@@ -356,6 +356,13 @@ void loop()
       }
     }
 
+    // incoherent voltages must stop the balancing, whether the whole read succeeded or not
+    if (not isBalancingAllowed)
+    {
+      logic::alerts::manager.raise(logic::alerts::Type::BATTERY_READINGS_INCOHERENT);
+      disable_battery_balancing();
+    }
+
     if (balancer_t::isFlagRaised)
     {
       // Failed read: do not refresh the measurement. If it keeps failing, the status turns invalid after a second,
@@ -364,12 +371,6 @@ void loop()
     }
     else
     {
-      if (not isBalancingAllowed)
-      {
-        logic::alerts::manager.raise(logic::alerts::Type::BATTERY_READINGS_INCOHERENT);
-        disable_battery_balancing();
-      }
-
       // update measurments
       _status.lastMeasurmentUpdate = hal::time_ms();
 

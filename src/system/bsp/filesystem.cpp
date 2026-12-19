@@ -181,18 +181,7 @@ template<typename MapType> bool write_file(const char* filePath, const MapType& 
   hal::filesystem::HAL_File paramFile;
   if (not paramFile.open(tmpPath.c_str(), hal::filesystem::HAL_File::OpenType::WRITE) or not paramFile.is_open())
   {
-    // error. the file should have been opened
-    bsp::lampda_print("file system error, resetting file format");
-
-    // hardcore, format the entire file system.
-    // Keep the cached parameters: they are the values to save, and resetting them would write defaults instead
-    format_storage();
-
-    paramFile.open(tmpPath.c_str(), hal::filesystem::HAL_File::OpenType::WRITE);
-  }
-
-  if (not paramFile.is_open())
-  {
+    // the existing files may still be fine: formatting is a recovery done at load time, not here
     bsp::lampda_print("file creation failed, system parameters wont be stored");
     return false;
   }
@@ -207,6 +196,15 @@ template<typename MapType> bool write_file(const char* filePath, const MapType& 
     isWriteComplete = isWriteComplete and paramFile.write(converter.data, sizeOfData) == sizeOfData;
   }
   paramFile.close();
+
+  // close() does not report errors: check that the whole content reached the file before replacing the real one
+  if (isWriteComplete)
+  {
+    hal::filesystem::HAL_File check;
+    isWriteComplete = check.open(tmpPath.c_str(), hal::filesystem::HAL_File::OpenType::READ) and
+                      check.size() == paramMap.size() * sizeOfData;
+    check.close();
+  }
 
   if (isWriteComplete and hal::filesystem::rename_file(tmpPath.c_str(), filePath))
     return true;
