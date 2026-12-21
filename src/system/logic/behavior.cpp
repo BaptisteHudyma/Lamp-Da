@@ -647,14 +647,18 @@ void handle_output_light_state()
       waitingForPowerGate_messageDisplayed = false;
     }
 
-    if (hal::time_ms() - lastOutputLightValidTime > 1000)
+    // the power thread may first have to discharge the rail from a previous output (up to 3s), then ramp up
+    if (hal::time_ms() - lastOutputLightValidTime > 5000)
     {
       etl::string<128> errStr("power gate took too long to switch in output light state: gate=");
       errStr.push_back(::lampda::bsp::powergates::is_power_gate_enabled() ? '1' : '0');
       errStr.append(" output_ready=");
       errStr.push_back(logic::power::is_output_mode_ready() ? '1' : '0');
       go_to_error_state(errStr);
+      return;
     }
+    // a fast off click must not be lost while waiting
+    check_handle_exit_output_mode();
     return;
   }
   waitingForPowerGate_messageDisplayed = true;
@@ -692,10 +696,10 @@ void handle_post_output_light_state()
   // write/stability delay
   hal::delay_ms(10);
 
-  // deactivate strip power
-  component::outputPower::disable_power_gates(); // close external voltage path
-  hal::delay_ms(1);
+  // deactivate strip power. Request 0V first: the power thread then stops re-enabling the gate behind our back
   component::outputPower::write_voltage(0); // power down
+  hal::delay_ms(1);
+  component::outputPower::disable_power_gates(); // close external voltage path
 
   statistics::signal_output_off();
   mainMachine.skip_timeout();

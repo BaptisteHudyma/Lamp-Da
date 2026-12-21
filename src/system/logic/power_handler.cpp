@@ -591,8 +591,10 @@ void handle_output_voltage_mode()
   else
   {
     set_otg_parameters(outputVoltage_mV, outputCurrent_mA);
+    // a zero request is the power off: the output gate must not be enabled again behind it
     isVoltageOk =
-            (powerRailVoltage_mv >= static_cast<uint32_t>(stripInputMinVoltage_mV * voltageGateLowerMultiplier) and
+            (outputVoltage_mV != 0 and
+             powerRailVoltage_mv >= static_cast<uint32_t>(stripInputMinVoltage_mV * voltageGateLowerMultiplier) and
              powerRailVoltage_mv <= static_cast<uint32_t>(stripInputMaxVoltage_mV * voltageGateHigherMultiplier));
   }
 
