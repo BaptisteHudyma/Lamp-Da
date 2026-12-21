@@ -1,9 +1,11 @@
 #include "src/system/hal/ble.h"
+#include "src/system/hal/time.h"
 
 #include "simulator/include/mock_ble.h"
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstring>
 #include <vector>
 
@@ -68,11 +70,24 @@ namespace {
 bool mockAdvertising = false;
 } // namespace
 
-int32_t hal_ble_init(const char* device_name, const hal_ble_event_callbacks_t* callbacks) { return HAL_BLE_SUCCESS; }
+/// true once hal_ble_init was called
+static std::atomic<bool> isBleInitialized {false};
 
-int32_t hal_ble_deinit(void) { return HAL_BLE_SUCCESS; }
+int32_t hal_ble_init(const char* device_name, const hal_ble_event_callbacks_t* callbacks)
+{
+  // measured on the hardware: the softdevice start blocks for about 900ms
+  hal::delay_ms(900);
+  isBleInitialized = true;
+  return HAL_BLE_SUCCESS;
+}
 
-bool hal_ble_is_initialized(void) { return true; }
+int32_t hal_ble_deinit(void)
+{
+  isBleInitialized = false;
+  return HAL_BLE_SUCCESS;
+}
+
+bool hal_ble_is_initialized(void) { return isBleInitialized; }
 
 int32_t hal_ble_add_service(hal_ble_service_t* service, const bool addToAdvertised) { return HAL_BLE_SUCCESS; }
 
