@@ -60,6 +60,8 @@ void late_start_thread()
   }
   component::imu::init();
 
+  logic::behavior::internal::set_late_start_pending(false);
+
   // nothing more to do: never resumed
   bsp::threads::suspend_this_thread();
 }
@@ -194,7 +196,11 @@ void main_setup()
   // let the user start in unpowered mode
   user::power_off_sequence();
 
+  // flash write, before the bluetooth stack starts (no overlap) and before any reset window opens
+  logic::behavior::setup_clean_sleep_flag();
+
   // start the slow components (imu, bluetooth) in a single use thread
+  logic::behavior::internal::set_late_start_pending(true);
   static constexpr uint16_t lateStartThreadBufferSize = 1024;
   static bsp::threads::TaskBuffer_t lateStartThreadBuffer[lateStartThreadBufferSize];
   bsp::threads::start_thread(

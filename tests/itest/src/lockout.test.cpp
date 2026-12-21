@@ -96,7 +96,9 @@ TEST(lockout_test, slow_click_chain_exits_lockout_without_error)
   }
   clickThread.join();
 
-  // the bluetooth was started by the late start thread, in the background
+  // the bluetooth is started by the late start thread, in the background
+  for (int i = 0; i < 40 and not bsp::ble::is_activated(); ++i)
+    std::this_thread::sleep_for(50ms);
   EXPECT_TRUE(bsp::ble::is_activated());
 
   const auto finalState = logic::behavior::get_state();

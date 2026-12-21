@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstring>
 #include <vector>
 
@@ -70,7 +71,7 @@ bool mockAdvertising = false;
 } // namespace
 
 /// true once hal_ble_init was called
-static bool isBleInitialized = false;
+static std::atomic<bool> isBleInitialized {false};
 
 int32_t hal_ble_init(const char* device_name, const hal_ble_event_callbacks_t* callbacks)
 {

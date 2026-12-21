@@ -1,5 +1,6 @@
 #include "behavior.h"
 
+#include <atomic>
 #include <cstdint>
 
 #include "src/system/ext/math8.h"
@@ -99,6 +100,10 @@ static uint32_t lastOutputLightValidTime = 0;
 static uint32_t bluetoothAutoActivationLeftCount = 0;
 /// true if the bluetooth should be started after the main setup
 static bool shouldAutoStartBluetooth = false;
+/// true while the late start thread (imu, bluetooth) is running
+static std::atomic<bool> isLateStartPending {false};
+/// at shutdown, maximum time given to the late start thread to finish (bluetooth init takes ~1s)
+static constexpr uint32_t lateStartWaitTimeout_ms = 3000;
 
 // Define the state for the main prog state machine
 using BehaviorStates = enum class behavior_t
@@ -356,8 +361,7 @@ void handle_error_state()
 
 void handle_start_logic_state()
 {
-  // set clean flag early on
-  setup_clean_sleep_flag();
+  // the clean flag is cleared in main_setup, before the late start thread (bluetooth) starts
 
   // prevent early charging
   logic::power::enable_charge(false);
@@ -697,6 +701,17 @@ void handle_post_output_light_state()
   mainMachine.skip_timeout();
 }
 
+void wait_late_start_done()
+{
+  const uint32_t waitStart_ms = hal::time_ms();
+  while (isLateStartPending and hal::time_ms() - waitStart_ms < lateStartWaitTimeout_ms)
+  {
+    hal::registers::kick_watchdog(POWER_WATCHDOG_ID);
+    hal::registers::kick_watchdog(USER_WATCHDOG_ID);
+    hal::delay_ms(5);
+  }
+}
+
 void handle_shutdown_state()
 {
   statistics::signal_output_off();
@@ -704,6 +719,9 @@ void handle_shutdown_state()
   /**
    * Software shutdown phase
    */
+
+  // Phase 0: let the late start thread finish, it would otherwise restart components that are being shut down
+  wait_late_start_done();
 
   // Phase 1: com shutdown
   component::button::shutdown();          ///< prevent more button commands
@@ -793,6 +811,8 @@ void handle_shutdown_state()
 }
 
 uint32_t get_bluetooth_auto_activation_left() { return bluetoothAutoActivationLeftCount; }
+
+void set_late_start_pending(const bool isPending) { isLateStartPending = isPending; }
 
 bool should_auto_start_bluetooth() { return shouldAutoStartBluetooth; }
 

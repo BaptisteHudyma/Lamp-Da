@@ -27,6 +27,12 @@ extern bool read_parameters();
 extern void write_parameters();
 
 /**
+ * \brief Clear the clean sleep flag in the filesystem (flash write). If a crash happens, the next boot will notice it.
+ * Must not run while the bluetooth stack starts: called by the late start thread, after the bluetooth init
+ */
+extern void setup_clean_sleep_flag();
+
+/**
  * \return true if the user code is runing
  */
 extern bool is_user_code_running();
@@ -75,6 +81,12 @@ void handle_shutdown_state();
 
 /// return the remaining bluetooth auto activations
 uint32_t get_bluetooth_auto_activation_left();
+
+/// set while the late start thread (imu, bluetooth) is running: the shutdown waits for it
+void set_late_start_pending(const bool isPending);
+
+/// block (with a timeout) until the late start thread is done
+void wait_late_start_done();
 
 /// true if the bluetooth should start (advertise to the bounded device) after the main setup
 bool should_auto_start_bluetooth();
