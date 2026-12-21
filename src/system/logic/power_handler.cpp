@@ -1125,21 +1125,26 @@ bool go_to_error()
   return true;
 }
 
-void set_output_voltage_mv(const uint16_t outputVoltage_mV)
+bool set_output_voltage_mv(const uint16_t outputVoltage_mV)
 {
   if constexpr (stripInputMinVoltage_mV == stripInputMaxVoltage_mV)
   {
     // NEVER EVER CHANGE fixed output VOLTAGE
+    // a real check: assert is compiled out of the firmware (NDEBUG)
     const bool isInRange = (outputVoltage_mV == 0) or (outputVoltage_mV == stripInputMaxVoltage_mV);
     if (not isInRange)
     {
-      assert(false);
+      bsp::lampda_print("Refused output voltage %dmV: this lamp has a fixed output voltage", outputVoltage_mV);
+      OutputLimitsLock lock;
+      _temporaryOutput.duration_ms = 0;
+      return false;
     }
   }
 
   OutputLimitsLock lock;
   _temporaryOutput.duration_ms = 0;
   _outputVoltage_mV = outputVoltage_mV;
+  return true;
 }
 
 void set_output_max_current_mA(const uint16_t outputCurrent_mA)
@@ -1154,9 +1159,12 @@ void set_temporary_output(const uint16_t outputVoltage_mV, const uint16_t output
   if constexpr (stripInputMinVoltage_mV == stripInputMaxVoltage_mV)
   {
     // NEVER EVER CHANGE FIXED OUTPUT VOLTAGE
-    if (outputVoltage_mV != stripInputMaxVoltage_mV)
+    // a real check: assert is compiled out of the firmware (NDEBUG)
+    if (outputVoltage_mV != 0 and outputVoltage_mV != stripInputMaxVoltage_mV)
     {
-      assert(false);
+      bsp::lampda_print("Refused temporary output voltage %dmV: this lamp has a fixed output voltage",
+                        outputVoltage_mV);
+      return;
     }
   }
 

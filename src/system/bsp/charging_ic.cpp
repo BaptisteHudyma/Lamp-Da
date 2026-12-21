@@ -8,12 +8,14 @@
 #include "src/system/hal/registers.h"
 
 #include "src/system/bsp/text_out.h"
+#include "src/system/bsp/balancer.h"
 
 #include "src/system/component/battery.h"
 
 #include "src/system/logic/alerts.h"
 
 #include "src/system/utils/utils.h"
+#include "src/system/utils/charge_temperature.h"
 #include "src/system/utils/time_utils.h"
 
 // use depend of component
@@ -234,17 +236,10 @@ void control_OTG()
   static bool isOTGReseted = false;
   if (isInOtg_s)
   {
-    // OTG use time
-    static uint32_t OTGStartTime_ms = 0;
-    static uint32_t lastOTGUsedTime_ms = 0;
-
     if (not isOTGInitialized_s)
     {
       isOTGInitialized_s = true;
       isOTGReseted = false;
-
-      OTGStartTime_ms = hal::time_ms();
-      lastOTGUsedTime_ms = hal::time_ms();
 
       hal::gpio::DigitalPin(hal::gpio::DigitalPin::GPIO::Output_EnableOnTheGo).set_high(true);
 
@@ -276,12 +271,6 @@ void control_OTG()
         // wait for voltage to climb on VBUS
         return;
       }
-      if (measurment.vbus_mA > 0)
-      {
-        // update the last used time
-        lastOTGUsedTime_ms = hal::time_ms();
-      }
-
       // update the in OTG status to avoid deconnection
       hal::gpio::DigitalPin(hal::gpio::DigitalPin::GPIO::Output_EnableOnTheGo).set_high(true);
       read_charge_option3();
@@ -744,9 +733,18 @@ void loop(const bool isChargeOk)
     {
       // set max charge current
       const float coreTemp = hal::registers::read_CPU_temperature_degreesC();
-      // will be 0 when temp reaches 70 degrees, stopping the charge
-      // below 40 degrees, no reduction of charge current is made
-      const float reducer = lmpd_constrain<float>(lmpd_map<float>(coreTemp, 40.0, 70.0, 1.0, 0.0), 0.0, 1.0);
+      // the charge policy stops the charge on the battery temperature, this is the safety for the die temperature
+      // die temperature: no reduction below 40 degrees, 0 at the max system temperature
+      float reducer = lmpd_constrain<float>(
+              lmpd_map<float>(coreTemp, 40.0f, physical_constants::maxSystemTemp_c, 1.0f, 0.0f), 0.0f, 1.0f);
+      // the battery temperature derating, when the measure is available and plausible
+      const auto& balancerStatus = bsp::balancer::get_status();
+      if (balancerStatus.is_valid() and balancerStatus.temperature_degrees >= -40 and
+          balancerStatus.temperature_degrees <= 125)
+      {
+        const float batteryFactor = physical_constants::charge_current_factor(balancerStatus.temperature_degrees);
+        reducer = reducer < batteryFactor ? reducer : batteryFactor;
+      }
       // write the reduced current
       chargerIcRegisters.chargeCurrent.set(static_cast<uint16_t>(reducer * powerLimits_s.maxChargingCurrent_mA));
     }

@@ -335,6 +335,8 @@ void loop()
   EVERY_N_MILLIS(500)
   {
     isBalancingAllowed = true;
+    // the library returns 0 on a failed read: detect it, a 0 is a valid looking voltage
+    balancer_t::isFlagRaised = false;
     _status.stackVoltage_mV = balancerRegisters.stackVoltage.get();
     _status.temperature_degrees = balancerRegisters.intTemperatureVoltage.get();
 
@@ -354,17 +356,27 @@ void loop()
       }
     }
 
+    // incoherent voltages must stop the balancing, whether the whole read succeeded or not
     if (not isBalancingAllowed)
     {
       logic::alerts::manager.raise(logic::alerts::Type::BATTERY_READINGS_INCOHERENT);
       disable_battery_balancing();
     }
 
-    // update measurments
-    _status.lastMeasurmentUpdate = hal::time_ms();
+    if (balancer_t::isFlagRaised)
+    {
+      // Failed read: do not refresh the measurement. If it keeps failing, the status turns invalid after a second,
+      // that is handled as a missing balancer
+      isBalancingAllowed = false;
+    }
+    else
+    {
+      // update measurments
+      _status.lastMeasurmentUpdate = hal::time_ms();
 
-    // the measurement is complete: give it to the readers
-    publish_status();
+      // the measurement is complete: give it to the readers
+      publish_status();
+    }
   }
 
   // if the balancing process is enabled, balance batteries

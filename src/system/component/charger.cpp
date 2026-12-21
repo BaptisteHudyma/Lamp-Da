@@ -92,10 +92,20 @@ bool should_charge()
   const bool isVoltageEnoughForBalancer = measurments.battery_mV >= 3500;
 
   policy::Inputs limiterInputs;
+  const auto& balancerStatus = bsp::balancer::get_status();
+  if (balancerStatus.is_valid())
+  {
+    // Readings far outside what a battery can reach are ignored: the charge must not depend on a wrong measurement
+    static constexpr int16_t minPlausibleTemp_c = -40;
+    static constexpr int16_t maxPlausibleTemp_c = 125;
+    limiterInputs.temperature_c = balancerStatus.temperature_degrees;
+    limiterInputs.isTemperatureValid = balancerStatus.temperature_degrees >= minPlausibleTemp_c and
+                                       balancerStatus.temperature_degrees <= maxPlausibleTemp_c;
+  }
+
   if (isVoltageEnoughForBalancer)
   {
     // wait for balancer
-    const auto& balancerStatus = bsp::balancer::get_status();
     if (not balancerStatus.is_valid())
       return false;
 
@@ -367,7 +377,6 @@ void loop()
   update_state();
 
   // fast fail in case of errors
-  static bool isHardwareErrorRaiser = false;
   if (is_status_error())
   {
     bsp::charger::enable_charge(false);
