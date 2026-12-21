@@ -43,7 +43,12 @@ protected:
     return a;
   }
 
-  void SetUp() override { reset_state(); }
+  void SetUp() override
+  {
+    // the callbacks are only handled by an initialized stack (init is slow, and only runs once)
+    init();
+    reset_state();
+  }
   void TearDown() override { reset_state(); }
 
   static void reset_state()

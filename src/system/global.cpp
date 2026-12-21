@@ -50,6 +50,20 @@ void secondary_thread()
   hal::delay_ms(1);
 }
 
+/// Single use thread: start the slow components after the main setup, to not delay the button handling
+void late_start_thread()
+{
+  if (logic::behavior::internal::should_auto_start_bluetooth())
+  {
+    // bounded device, advertize but only allow the bounded device, if it exist
+    bsp::ble::start_advertising(false);
+  }
+  component::imu::init();
+
+  // nothing more to do: never resumed
+  bsp::threads::suspend_this_thread();
+}
+
 void check_loop_runtime(const uint32_t runTime)
 {
   static constexpr uint8_t maxAlerts = 5;
@@ -162,9 +176,6 @@ void main_setup()
     }
   }
 
-  // setup imu
-  component::imu::init();
-
   if (shouldAlertUser)
   {
     for (int i = 0; i < 5; i++)
@@ -182,6 +193,12 @@ void main_setup()
 
   // let the user start in unpowered mode
   user::power_off_sequence();
+
+  // start the slow components (imu, bluetooth) in a single use thread
+  static constexpr uint16_t lateStartThreadBufferSize = 1024;
+  static bsp::threads::TaskBuffer_t lateStartThreadBuffer[lateStartThreadBufferSize];
+  bsp::threads::start_thread(
+          late_start_thread, bsp::threads::lateStart_taskName, 0, lateStartThreadBufferSize, lateStartThreadBuffer);
 
   // start sun timer threads
   logic::sun_timers_init_all();

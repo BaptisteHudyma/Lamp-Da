@@ -6,7 +6,10 @@
 
 #include "src/system/global.h"
 
+#include "src/system/bsp/ble.h"
+#include "src/system/bsp/filesystem.h"
 #include "src/system/bsp/threads.h"
+#include "src/system/utils/utils.h"
 
 #include "src/system/hal/filesystem.h"
 #include "src/system/hal/time.h"
@@ -47,8 +50,18 @@ TEST(lockout_test, slow_click_chain_exits_lockout_without_error)
   simulator::start_electrical_mock();
   simulator::time_mocks::reset();
 
+  // the bluetooth was used on the last boot: it starts automatically
+  bsp::filesystem::system::set_value(utils::hash("ble"), 3);
+  bsp::filesystem::system::write_to_file();
+
   // boots as if woken up by a button press
+  const uint32_t setupStartTime = hal::time_ms();
   main_setup();
+  const uint32_t setupDuration = hal::time_ms() - setupStartTime;
+
+  // the slow components (bluetooth init takes ~900ms) must not delay the setup: they start in their own thread
+  EXPECT_LT(setupDuration, 300u);
+  EXPECT_FALSE(bsp::ble::is_activated());
 
   // the system was put to sleep in lockout mode
   logic::alerts::manager.raise(logic::alerts::Type::SYSTEM_IN_LOCKOUT);
@@ -82,6 +95,9 @@ TEST(lockout_test, slow_click_chain_exits_lockout_without_error)
             not isClickChainDone and not logic::alerts::manager.is_raised(logic::alerts::Type::SYSTEM_IN_LOCKOUT);
   }
   clickThread.join();
+
+  // the bluetooth was started by the late start thread, in the background
+  EXPECT_TRUE(bsp::ble::is_activated());
 
   const auto finalState = logic::behavior::get_state();
   const auto errorMessage = logic::behavior::get_error_state_message();

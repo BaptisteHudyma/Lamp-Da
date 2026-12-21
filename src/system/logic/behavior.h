@@ -76,6 +76,9 @@ void handle_shutdown_state();
 /// return the remaining bluetooth auto activations
 uint32_t get_bluetooth_auto_activation_left();
 
+/// true if the bluetooth should start (advertise to the bounded device) after the main setup
+bool should_auto_start_bluetooth();
+
 } // namespace internal
 
 } // namespace behavior

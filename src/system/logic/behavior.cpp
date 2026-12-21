@@ -97,6 +97,8 @@ static uint32_t preChargeCalled = 0;
 static uint32_t lastOutputLightValidTime = 0;
 /// keep track of the number of auto bluetooth activation left
 static uint32_t bluetoothAutoActivationLeftCount = 0;
+/// true if the bluetooth should be started after the main setup
+static bool shouldAutoStartBluetooth = false;
 
 // Define the state for the main prog state machine
 using BehaviorStates = enum class behavior_t
@@ -232,8 +234,8 @@ bool read_parameters()
     {
       bluetoothAutoActivationLeftCount = min<uint32_t>(maxBluetoothAutoActivations, bluetoothAutoActivation - 1);
 
-      // bounded device, advertize but only allow the bounded device, if it exist
-      bsp::ble::start_advertising(false);
+      // started by the late start thread: the bluetooth init is too slow for the main setup
+      shouldAutoStartBluetooth = true;
     }
     else
     {
@@ -791,6 +793,8 @@ void handle_shutdown_state()
 }
 
 uint32_t get_bluetooth_auto_activation_left() { return bluetoothAutoActivationLeftCount; }
+
+bool should_auto_start_bluetooth() { return shouldAutoStartBluetooth; }
 
 } // namespace internal
 
