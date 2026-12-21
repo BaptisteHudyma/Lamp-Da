@@ -76,7 +76,7 @@ static constexpr uint32_t PRE_CHARGE_STATE_TIMEOUT_ms = 1000;
 static constexpr uint32_t PRE_OUTPUT_STATE_TIMEOUT_ms = 1000;
 
 /// bluetooth will power up automatically this number of next boots if user used it
-static constexpr uint32_t maxBluetoothAutoActivations = 3;
+static constexpr uint32_t maxBluetoothAutoActivations = 100;
 
 // timestamp of the system wake up
 static uint32_t wakeUpTime = 0;
