@@ -601,6 +601,12 @@ void handle_output_voltage_mode()
   // enable power gate when voltage matches expected voltage
   if (isVoltageOk)
   {
+    // the request can be zeroed since the snapshot. Check it and enable the gate under the lock: the power off writes
+    // zero before it disables the gates, so it either blocks this enable, or closes the gate after it
+    OutputLimitsLock lock;
+    if (_temporaryOutput.duration_ms == 0 and _outputVoltage_mV == 0)
+      return;
+
     // enable power gate
     ::lampda::bsp::powergates::enable_power_gate();
 

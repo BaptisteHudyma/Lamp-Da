@@ -81,6 +81,10 @@ void enable_gate(bool isVbusGate)
     // a blip cancellation can not enable the power gate in the middle of this switch
     PowerGateLock lock;
 
+    // the delayed switch was cancelled by a disable, after loop() decided to apply it
+    if (isPowerGateEnabled and not _isPowerGateEnabled)
+      return;
+
     // a gate switch ends any blip
     _blipDuration_ms = 0;
 
@@ -123,6 +127,7 @@ void disable_power_gate()
     // reset blip time
     _blipDuration_ms = 0;
     _isPowerGateReallyEnabled = false;
+    _isPowerGateEnabled = false;
 
     wasEnabled = __private::enablePowerGate.is_high();
     __private::enablePowerGate.set_high(false);
@@ -131,7 +136,6 @@ void disable_power_gate()
   if (wasEnabled)
     bsp::lampda_print("power gate disabled");
 
-  _isPowerGateEnabled = false;
   _isPowerGateSwitching = false;
 }
 
