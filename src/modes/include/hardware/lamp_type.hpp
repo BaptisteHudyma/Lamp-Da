@@ -530,6 +530,16 @@ public:
     }
   }
 
+  /// \private Show one black frame now (indexable only, no-op otherwise). The blackout stays until end_blackout()
+  void LMBD_INLINE blackout_now()
+  {
+    if constexpr (flavor == LampTypes::indexable)
+    {
+      strip.setBlackout(true);
+      strip.show_now();
+    }
+  }
+
   /**
    * \brief Cancel the ongoing blip, if any
    */

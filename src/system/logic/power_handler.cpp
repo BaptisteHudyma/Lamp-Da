@@ -591,14 +591,22 @@ void handle_output_voltage_mode()
   else
   {
     set_otg_parameters(outputVoltage_mV, outputCurrent_mA);
+    // a zero request is the power off: the output gate must not be enabled again behind it
     isVoltageOk =
-            (powerRailVoltage_mv >= static_cast<uint32_t>(stripInputMinVoltage_mV * voltageGateLowerMultiplier) and
+            (outputVoltage_mV != 0 and
+             powerRailVoltage_mv >= static_cast<uint32_t>(stripInputMinVoltage_mV * voltageGateLowerMultiplier) and
              powerRailVoltage_mv <= static_cast<uint32_t>(stripInputMaxVoltage_mV * voltageGateHigherMultiplier));
   }
 
   // enable power gate when voltage matches expected voltage
   if (isVoltageOk)
   {
+    // the request can be zeroed since the snapshot. Check it and enable the gate under the lock: the power off writes
+    // zero before it disables the gates, so it either blocks this enable, or closes the gate after it
+    OutputLimitsLock lock;
+    if (_temporaryOutput.duration_ms == 0 and _outputVoltage_mV == 0)
+      return;
+
     // enable power gate
     ::lampda::bsp::powergates::enable_power_gate();
 

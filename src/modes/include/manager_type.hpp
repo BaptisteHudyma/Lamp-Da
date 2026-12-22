@@ -1089,6 +1089,9 @@ template<typename Config, typename AllGroups, uint8_t hiddenGroupsCount> struct 
       group.power_off_sequence();
     });
 
+    // send a black frame before the power drops: a strip losing power mid-frame can latch a white pulse
+    ctx.lamp.blackout_now();
+
     ctx.lamp.forceDisableLedDitherMask = false;
   }
 
