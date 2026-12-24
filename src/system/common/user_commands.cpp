@@ -15,6 +15,45 @@ uint32_t read_u32_le(const uint8_t* data)
          (static_cast<uint32_t>(data[2]) << 16u) | (static_cast<uint32_t>(data[3]) << 24u);
 }
 
+/// Write 4 little endian bytes
+void write_u32_le(uint8_t* data, const uint32_t value)
+{
+  for (uint8_t i = 0; i < 4; ++i)
+    data[i] = (value >> (8u * i)) & 0xFFu;
+}
+
+/// Pack a time in 4 bytes
+void write_time(uint8_t* data, const component::time::RealTime& time)
+{
+  data[0] = time.hour;
+  data[1] = time.minutes;
+  data[2] = time.seconds;
+  data[3] = time.dayOfTheWeek;
+}
+
+/// Unpack a time from 4 bytes, \return false (and leave \p time untouched) if it is not a valid time
+bool read_time(const uint8_t* data, component::time::RealTime& time)
+{
+  component::time::RealTime tmpTime;
+  tmpTime.hour = data[0];
+  tmpTime.minutes = data[1];
+  tmpTime.seconds = data[2];
+  tmpTime.dayOfTheWeek = data[3];
+  if (not tmpTime.is_valid())
+    return false;
+
+  time = tmpTime;
+  return true;
+}
+
+/// Pack a float in 4 bytes
+void write_float(uint8_t* data, const float value)
+{
+  uint32_t internal;
+  memcpy(&internal, &value, sizeof(value));
+  write_u32_le(data, internal);
+}
+
 } // namespace
 
 UserCommand::UserCommand() : _type(UserCommand::Type::Invalid), _dataCnt(0) {}
@@ -62,10 +101,7 @@ UserCommand UserCommand::make_set_real_time_command(const component::time::RealT
   UserCommand cmd;
   cmd._type = UserCommand::Type::SetRealTime;
   cmd._dataCnt = 4;
-  cmd._data[0] = time.hour;
-  cmd._data[1] = time.minutes;
-  cmd._data[2] = time.seconds;
-  cmd._data[3] = time.dayOfTheWeek;
+  write_time(cmd._data.data(), time);
   return cmd;
 }
 
@@ -74,10 +110,7 @@ UserCommand UserCommand::make_set_sunset_to_time_command(const component::time::
   UserCommand cmd;
   cmd._type = UserCommand::Type::SetSunsetToTime;
   cmd._dataCnt = 4;
-  cmd._data[0] = time.hour;
-  cmd._data[1] = time.minutes;
-  cmd._data[2] = time.seconds;
-  cmd._data[3] = time.dayOfTheWeek;
+  write_time(cmd._data.data(), time);
   return cmd;
 }
 
@@ -86,10 +119,7 @@ UserCommand UserCommand::make_set_sunrise_to_time_command(const component::time:
   UserCommand cmd;
   cmd._type = UserCommand::Type::SetSunriseToTime;
   cmd._dataCnt = 4;
-  cmd._data[0] = time.hour;
-  cmd._data[1] = time.minutes;
-  cmd._data[2] = time.seconds;
-  cmd._data[3] = time.dayOfTheWeek;
+  write_time(cmd._data.data(), time);
   return cmd;
 }
 
@@ -139,13 +169,7 @@ UserCommand UserCommand::make_signal_sunset_progress_command(const float progres
   cmd._type = UserCommand::Type::SignalSunsetProgress;
   cmd._dataCnt = 4;
 
-  uint32_t internal;
-  memcpy(&internal, &progress, sizeof(progress));
-
-  cmd._data[0] = (internal >> 0u) & 0xFFu;
-  cmd._data[1] = (internal >> 8u) & 0xFFu;
-  cmd._data[2] = (internal >> 16u) & 0xFFu;
-  cmd._data[3] = (internal >> 24u) & 0xFFu;
+  write_float(cmd._data.data(), progress);
   return cmd;
 }
 
@@ -155,13 +179,7 @@ UserCommand UserCommand::make_signal_sunrise_progress_command(const float progre
   cmd._type = UserCommand::Type::SignalSunriseProgress;
   cmd._dataCnt = 4;
 
-  uint32_t internal;
-  memcpy(&internal, &progress, sizeof(progress));
-
-  cmd._data[0] = (internal >> 0u) & 0xFFu;
-  cmd._data[1] = (internal >> 8u) & 0xFFu;
-  cmd._data[2] = (internal >> 16u) & 0xFFu;
-  cmd._data[3] = (internal >> 24u) & 0xFFu;
+  write_float(cmd._data.data(), progress);
   return cmd;
 }
 
@@ -212,10 +230,7 @@ UserCommand UserCommand::make_blip_output_command(const uint32_t duration_ms)
   UserCommand cmd;
   cmd._type = UserCommand::Type::BlipOutput;
   cmd._dataCnt = 4;
-  cmd._data[0] = (duration_ms >> 0u) & 0xFFu;
-  cmd._data[1] = (duration_ms >> 8u) & 0xFFu;
-  cmd._data[2] = (duration_ms >> 16u) & 0xFFu;
-  cmd._data[3] = (duration_ms >> 24u) & 0xFFu;
+  write_u32_le(cmd._data.data(), duration_ms);
   return cmd;
 }
 
@@ -269,48 +284,21 @@ bool UserCommand::parse_set_real_time_command(component::time::RealTime& time) c
 {
   if (get_type() != Type::SetRealTime or _dataCnt != 4)
     return false;
-  component::time::RealTime tmpTime;
-  tmpTime.hour = _data[0];
-  tmpTime.minutes = _data[1];
-  tmpTime.seconds = _data[2];
-  tmpTime.dayOfTheWeek = _data[3];
-  if (not tmpTime.is_valid())
-    return false;
-
-  time = tmpTime;
-  return true;
+  return read_time(_data.data(), time);
 }
 
 bool UserCommand::parse_set_sunset_to_time_command(component::time::RealTime& time) const
 {
   if (get_type() != Type::SetSunsetToTime or _dataCnt != 4)
     return false;
-  component::time::RealTime tmpTime;
-  tmpTime.hour = _data[0];
-  tmpTime.minutes = _data[1];
-  tmpTime.seconds = _data[2];
-  tmpTime.dayOfTheWeek = _data[3];
-  if (not tmpTime.is_valid())
-    return false;
-
-  time = tmpTime;
-  return true;
+  return read_time(_data.data(), time);
 }
 
 bool UserCommand::parse_set_sunrise_to_time_command(component::time::RealTime& time) const
 {
   if (get_type() != Type::SetSunriseToTime or _dataCnt != 4)
     return false;
-  component::time::RealTime tmpTime;
-  tmpTime.hour = _data[0];
-  tmpTime.minutes = _data[1];
-  tmpTime.seconds = _data[2];
-  tmpTime.dayOfTheWeek = _data[3];
-  if (not tmpTime.is_valid())
-    return false;
-
-  time = tmpTime;
-  return true;
+  return read_time(_data.data(), time);
 }
 
 bool UserCommand::parse_set_ble_custom_color_mode_command(uint32_t& color) const

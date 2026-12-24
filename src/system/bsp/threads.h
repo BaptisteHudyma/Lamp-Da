@@ -39,6 +39,8 @@ extern "C" {
   extern const uint32_t ble_cli_taskName;
   /// UART print task
   extern const uint32_t print_taskName;
+  /// single use task starting the slow components (bluetooth, imu) after the main setup
+  extern const uint32_t lateStart_taskName;
 
   /// model of a task function
   typedef void (*taskfunc_t)(void);

@@ -271,6 +271,12 @@ template<typename LocalBasicMode, typename ModeManager> struct ContextTy
     }
   }
 
+  /// \private Get number of modes of the given group, only valid on the mode manager context
+  auto LMBD_INLINE get_modes_count_of_group(const uint8_t groupId)
+  {
+    return modeManager.get_modes_count_of_group(groupId);
+  }
+
   //
   // getters / setters for activeIndex
   //

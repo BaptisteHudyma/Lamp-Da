@@ -97,6 +97,12 @@ static constexpr uint16_t maxSingularBatteryVoltage_mV =
 static constexpr float maxSystemTemp_c = 70.0f;      ///< maximum microcontroler temperature, in degrees
 static constexpr float criticalSystemTemp_c = 80.0f; ///< absolute maximum microcontroler temperature, in degrees
 
+// battery charge temperature window (li-ion must not be charged cold: lithium plating), in degrees
+static constexpr int16_t minChargeTemp_c = 0;
+static constexpr int16_t maxChargeTemp_c = 60;
+/// The charge restarts once the temperature is back this far inside the window
+static constexpr int16_t chargeTempHysteresis_c = 2;
+
 // battery settings
 static constexpr uint16_t batteryCritical = 300; ///< in % *100, critical battery level
 static constexpr uint16_t batteryLow = 500;      ///< in % *100, low battery level
@@ -144,6 +150,9 @@ static constexpr uint32_t batteryTypicalPower_mWH = batteryCapacity_mAH * batter
 
 // asserts
 static_assert(maxSystemTemp_c < criticalSystemTemp_c, "max system temp must be less than critical temp");
+static_assert(minChargeTemp_c + chargeTempHysteresis_c < maxChargeTemp_c - chargeTempHysteresis_c,
+              "charge temperature window must be wider than its hysteresis");
+static_assert(maxChargeTemp_c < maxSystemTemp_c, "the charge must stop before the system overheat alert");
 
 } // namespace physical_constants
 

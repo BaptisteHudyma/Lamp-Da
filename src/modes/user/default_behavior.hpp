@@ -478,15 +478,15 @@ void handle_mode_control(const uint8_t groupIndex, const uint8_t modeIndex)
     return;
   }
 
-  modes::ActiveIndexTy index {groupIndex, modeIndex, 0, 0};
-  manager.jump_to_new_active_index(index, true, true); // ignore saved index AND quit favorite mode
-
-  if (modeIndex >= manager.get_modes_count())
+  const uint8_t groupModesCount = manager.get_modes_count_of_group(groupIndex);
+  if (modeIndex >= groupModesCount)
   {
-    bsp::lampda_print("Mode id %d is greater than max mode id %d", modeIndex, manager.get_modes_count());
-    manager.set_active_mode(manager.get_modes_count() - 1);
+    bsp::lampda_print("Mode id %d is greater than max mode id %d", modeIndex, groupModesCount);
     return;
   }
+
+  modes::ActiveIndexTy index {groupIndex, modeIndex, 0, 0};
+  manager.jump_to_new_active_index(index, true, true); // ignore saved index AND quit favorite mode
 
   manager.blip(250);
 }

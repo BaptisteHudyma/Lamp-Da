@@ -27,6 +27,10 @@ extern void format_file_system();
 /// Delete a given file
 extern bool delete_file(const char* fname);
 
+/// Rename a file, replacing \p to if it exists. The replacement is atomic: after a power loss, \p to is either the
+/// old file or the new one.
+extern bool rename_file(const char* from, const char* to);
+
 /// Handle class for a file
 struct HAL_File
 {

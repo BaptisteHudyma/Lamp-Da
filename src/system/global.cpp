@@ -50,6 +50,22 @@ void secondary_thread()
   hal::delay_ms(1);
 }
 
+/// Single use thread: start the slow components after the main setup, to not delay the button handling
+void late_start_thread()
+{
+  if (logic::behavior::internal::should_auto_start_bluetooth())
+  {
+    // bounded device, advertize but only allow the bounded device, if it exist
+    bsp::ble::start_advertising(false);
+  }
+  component::imu::init();
+
+  logic::behavior::internal::set_late_start_pending(false);
+
+  // nothing more to do: never resumed
+  bsp::threads::suspend_this_thread();
+}
+
 void check_loop_runtime(const uint32_t runTime)
 {
   static constexpr uint8_t maxAlerts = 5;
@@ -115,7 +131,9 @@ void main_setup()
   // set random seed
   random16_set_seed(hal::registers::get_device_serial_number() & 0xffff);
 
-  //
+  // setup command line interface & text out (before the filesystem clear, that prints)
+  logic::cli::setup();
+
   if (hal::registers::is_started_from_watchdog())
   {
     // try to start fresh: the system can get stuck with a broken filesystem
@@ -123,8 +141,8 @@ void main_setup()
     bsp::filesystem::clear_internal_fs();
   }
 
-  // setup command line interface & text out
-  logic::cli::setup();
+  // Load BLE bounds: needed before the parameters, that may restart advertising
+  bsp::ble::load_bound_file();
 
   // check if we are in first boot mode (read parameters fails)
   const bool isFirstBoot = not logic::behavior::read_parameters();
@@ -139,34 +157,26 @@ void main_setup()
 
   bool shouldAlertUser = false;
   // handle start flags
-  if (!isFirstBoot)
+  // started after reset, clear all code and go to bootloader mode
+  if (!isFirstBoot and hal::registers::is_started_from_reset())
   {
-    // started after reset, clear all code and go to bootloader mode
-    if (hal::registers::is_started_from_reset())
-    {
-      hal::registers::enter_serial_dfu();
-    }
-
-    if (hal::registers::is_started_from_watchdog())
-    {
-      // power detected on the USB, reset the program
-      if (hal::registers::is_voltage_detected_on_vbus())
-      {
-        // system will reset & shutdown after that
-        hal::registers::enter_serial_dfu();
-      }
-      else
-      {
-        // alert the user that the lamp was resetted by watchdog
-        shouldAlertUser = true;
-      }
-    }
+    hal::registers::enter_serial_dfu();
   }
 
-  // setup imu
-  component::imu::init();
-  // Load BLE bounds
-  bsp::ble::load_bound_file();
+  if (hal::registers::is_started_from_watchdog())
+  {
+    // power detected on the USB, reset the program
+    if (hal::registers::is_voltage_detected_on_vbus())
+    {
+      // system will reset & shutdown after that
+      hal::registers::enter_serial_dfu();
+    }
+    else
+    {
+      // alert the user that the lamp was resetted by watchdog
+      shouldAlertUser = true;
+    }
+  }
 
   if (shouldAlertUser)
   {
@@ -185,6 +195,16 @@ void main_setup()
 
   // let the user start in unpowered mode
   user::power_off_sequence();
+
+  // flash write, before the bluetooth stack starts (no overlap) and before any reset window opens
+  logic::behavior::setup_clean_sleep_flag();
+
+  // start the slow components (imu, bluetooth) in a single use thread
+  logic::behavior::internal::set_late_start_pending(true);
+  static constexpr uint16_t lateStartThreadBufferSize = 1024;
+  static bsp::threads::TaskBuffer_t lateStartThreadBuffer[lateStartThreadBufferSize];
+  bsp::threads::start_thread(
+          late_start_thread, bsp::threads::lateStart_taskName, 0, lateStartThreadBufferSize, lateStartThreadBuffer);
 
   // start sun timer threads
   logic::sun_timers_init_all();

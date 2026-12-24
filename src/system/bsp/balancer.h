@@ -29,8 +29,8 @@ struct Status
   etl::bitset<physical_constants::batterySeriesCount> isBalancing;
   /// Voltage of the battery pack, in millivolts.
   uint16_t stackVoltage_mV;
-  /// Temperature of the component, in degrees.
-  uint16_t temperature_degrees;
+  /// Temperature of the component, in degrees. Signed: it can be below zero.
+  int16_t temperature_degrees;
 
   /// Last time the measurment was updated, in milliseconds.
   uint32_t lastMeasurmentUpdate = 0;

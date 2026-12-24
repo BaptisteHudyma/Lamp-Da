@@ -1,53 +1,125 @@
 #include "src/system/hal/ble.h"
+#include "src/system/hal/time.h"
 
+#include "simulator/include/mock_ble.h"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
 #include <cstring>
+#include <vector>
+
+namespace simulator {
+namespace mock_ble {
+
+namespace {
+std::vector<std::array<uint8_t, 6>> bonds;
+} // namespace
+
+int disconnectCount = 0;
+uint16_t lastDisconnectHandle = 0xFFFF;
+int pairingStartCount = 0;
+int advertisingStartCount = 0;
+int clearBondsCount = 0;
+uint8_t connectionCount = 0;
+int removeBondsExceptCount = 0;
+lampda::hal::ble::gap_addr_t peerAddress;
+
+void add_bond(const lampda::hal::ble::gap_addr_t& peer)
+{
+  if (not has_bond(peer))
+    bonds.push_back(peer.addr);
+}
+
+bool has_bond(const lampda::hal::ble::gap_addr_t& peer)
+{
+  return std::find(bonds.begin(), bonds.end(), peer.addr) != bonds.end();
+}
+
+void bonds_clear() { bonds.clear(); }
+
+void bonds_keep_only(const lampda::hal::ble::gap_addr_t& peer)
+{
+  bonds.clear();
+  bonds.push_back(peer.addr);
+}
+
+size_t bond_count() { return bonds.size(); }
+
+void reset()
+{
+  disconnectCount = 0;
+  lastDisconnectHandle = 0xFFFF;
+  pairingStartCount = 0;
+  advertisingStartCount = 0;
+  clearBondsCount = 0;
+  connectionCount = 0;
+  removeBondsExceptCount = 0;
+  bonds.clear();
+  peerAddress = lampda::hal::ble::gap_addr_t();
+}
+
+} // namespace mock_ble
+} // namespace simulator
 
 namespace lampda {
 namespace hal {
 namespace ble {
 
-int32_t hal_ble_init(const char* device_name, const hal_ble_event_callbacks_t* callbacks) { return HAL_BLE_SUCCESS; }
+namespace {
+bool mockAdvertising = false;
+} // namespace
 
-int32_t hal_ble_deinit(void) { return HAL_BLE_SUCCESS; }
+/// true once hal_ble_init was called
+static std::atomic<bool> isBleInitialized {false};
 
-bool hal_ble_is_initialized(void) { return true; }
+int32_t hal_ble_init(const char* device_name, const hal_ble_event_callbacks_t* callbacks)
+{
+  // measured on the hardware: the softdevice start blocks for about 900ms
+  hal::delay_ms(900);
+  isBleInitialized = true;
+  return HAL_BLE_SUCCESS;
+}
+
+int32_t hal_ble_deinit(void)
+{
+  isBleInitialized = false;
+  return HAL_BLE_SUCCESS;
+}
+
+bool hal_ble_is_initialized(void) { return isBleInitialized; }
 
 int32_t hal_ble_add_service(hal_ble_service_t* service, const bool addToAdvertised) { return HAL_BLE_SUCCESS; }
 
 int32_t hal_ble_add_characteristic(hal_ble_characteristic_t* characteristic) { return HAL_BLE_SUCCESS; }
 
-int32_t hal_ble_set_characteristic_value(hal_ble_char_handle_t char_handle, const uint8_t* data, size_t length)
+int32_t hal_ble_start_advertising(const hal_ble_adv_params_t* adv_params)
 {
+  // same as the real HAL: the running period is not restarted
+  if (mockAdvertising)
+    return HAL_BLE_SUCCESS;
+
+  mockAdvertising = true;
+  simulator::mock_ble::advertisingStartCount++;
   return HAL_BLE_SUCCESS;
 }
 
-int32_t hal_ble_get_characteristic_value(hal_ble_char_handle_t char_handle, uint8_t* data, size_t max_length)
+int32_t hal_ble_stop_advertising(void)
 {
-  return HAL_BLE_ERROR_GENERIC;
-}
-
-int32_t hal_ble_notify(hal_ble_char_handle_t char_handle, const uint8_t* data, size_t length)
-{
+  mockAdvertising = false;
   return HAL_BLE_SUCCESS;
 }
 
-int32_t hal_ble_indicate(hal_ble_conn_handle_t conn_handle,
-                         hal_ble_char_handle_t char_handle,
-                         const uint8_t* data,
-                         size_t length)
-{
-  return HAL_BLE_SUCCESS;
-}
-
-int32_t hal_ble_start_advertising(const hal_ble_adv_params_t* adv_params) { return HAL_BLE_SUCCESS; }
-
-int32_t hal_ble_stop_advertising(void) { return HAL_BLE_SUCCESS; }
-
-bool hal_ble_is_advertising(void) { return false; }
+bool hal_ble_is_advertising(void) { return mockAdvertising; }
 
 int32_t hal_ble_set_conn_params(const hal_ble_conn_params_t* params) { return HAL_BLE_SUCCESS; }
 
-int32_t hal_ble_disconnect(hal_ble_conn_handle_t conn_handle) { return HAL_BLE_SUCCESS; }
+int32_t hal_ble_disconnect(hal_ble_conn_handle_t conn_handle)
+{
+  simulator::mock_ble::disconnectCount++;
+  simulator::mock_ble::lastDisconnectHandle = conn_handle;
+  return HAL_BLE_SUCCESS;
+}
 
 hal_ble_conn_handle_t hal_ble_get_connection_handle() { return 0; }
 
@@ -55,41 +127,38 @@ int32_t hal_ble_get_mtu(hal_ble_conn_handle_t conn_handle) { return 25; }
 
 int32_t hal_ble_set_security_config(const hal_ble_sec_config_t* sec_config) { return HAL_BLE_SUCCESS; }
 
-int32_t hal_ble_start_pairing(hal_ble_conn_handle_t conn_handle) { return HAL_BLE_SUCCESS; }
-
-int32_t hal_ble_confirm_pairing(hal_ble_conn_handle_t conn_handle, bool accept) { return HAL_BLE_SUCCESS; }
-
-int32_t hal_ble_clear_bonds(void) { return HAL_BLE_SUCCESS; }
-
-int32_t hal_ble_set_device_name(const char* name) { return HAL_BLE_SUCCESS; }
-
-int32_t hal_ble_get_device_name(char* name, size_t max_length)
+int32_t hal_ble_start_pairing(hal_ble_conn_handle_t conn_handle)
 {
-  char devName[] = "lampda_ble";
-  strncpy(name, devName, 11);
-  name[11] = '\0';
+  simulator::mock_ble::pairingStartCount++;
   return HAL_BLE_SUCCESS;
 }
 
-int32_t hal_ble_set_tx_power(int8_t tx_power_dbm) { return HAL_BLE_SUCCESS; }
+int32_t hal_ble_confirm_pairing(hal_ble_conn_handle_t conn_handle, bool accept) { return HAL_BLE_SUCCESS; }
 
-int8_t hal_ble_get_tx_power(void) { return 4; }
-
-uint8_t hal_ble_get_connection_count(void) { return 0; }
-
-bool hal_ble_is_connected(hal_ble_conn_handle_t conn_handle) { return false; }
-
-int8_t hal_ble_get_rssi(hal_ble_conn_handle_t conn_handle) { return 1; }
-
-gap_addr_t hal_ble_get_address(hal_ble_conn_handle_t conn_handle)
+int32_t hal_ble_clear_bonds(void)
 {
-  gap_addr_t addr;
-  return addr;
+  simulator::mock_ble::clearBondsCount++;
+  simulator::mock_ble::bonds_clear();
+  return HAL_BLE_SUCCESS;
 }
 
-bool hal_ble_can_load_bound_key(hal_ble_conn_handle_t conn_handle) { return false; }
+uint8_t hal_ble_get_connection_count(void) { return simulator::mock_ble::connectionCount; }
 
-bool hal_ble_has_feature(hal_ble_feature_t feature) { return false; }
+gap_addr_t hal_ble_get_address(hal_ble_conn_handle_t conn_handle) { return simulator::mock_ble::peerAddress; }
+
+int32_t hal_ble_remove_bonds_except(const gap_addr_t& keep)
+{
+  simulator::mock_ble::removeBondsExceptCount++;
+  if (not simulator::mock_ble::has_bond(keep))
+    return HAL_BLE_ERROR_GENERIC;
+  simulator::mock_ble::bonds_keep_only(keep);
+  return HAL_BLE_SUCCESS;
+}
+
+bool hal_ble_can_load_bound_key(hal_ble_conn_handle_t conn_handle)
+{
+  return simulator::mock_ble::has_bond(simulator::mock_ble::peerAddress);
+}
 
 namespace services {
 

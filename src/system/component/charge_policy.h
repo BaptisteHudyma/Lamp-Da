@@ -56,6 +56,10 @@ struct Inputs
   uint16_t chargeCurrent_mA = 0;
   /// True if the charger is charging
   bool isCharging = false;
+  /// True if the temperature below is a valid measurement
+  bool isTemperatureValid = false;
+  /// Battery temperature in degrees (the balancer die temperature, close to the pack)
+  int16_t temperature_c = 0;
 };
 
 /// True if a cell or the pack is over the charge voltage limit
@@ -110,6 +114,23 @@ public:
       _isOverVoltage = false;
     }
 
+    // cold or hot battery: no charge until the temperature is back well inside the window
+    if (in.isTemperatureValid)
+    {
+      if (in.temperature_c < physical_constants::minChargeTemp_c or
+          in.temperature_c > physical_constants::maxChargeTemp_c)
+        _isTemperatureStopped = true;
+      else if (in.temperature_c >= physical_constants::minChargeTemp_c + physical_constants::chargeTempHysteresis_c and
+               in.temperature_c <= physical_constants::maxChargeTemp_c - physical_constants::chargeTempHysteresis_c)
+        _isTemperatureStopped = false;
+    }
+    // without a measurement the previous decision is kept: a glitch must not restart a cold charge
+    if (_isTemperatureStopped)
+    {
+      _isEndOfChargeDeglitching = false;
+      return false;
+    }
+
     // battery full: wait for the level to drop
     if (_isFull)
     {
@@ -150,10 +171,13 @@ public:
   bool is_full() const { return _isFull; }
   /// True if the charge is stopped by an over voltage
   bool is_over_voltage_stopped() const { return _isOverVoltage; }
+  /// True if the charge is stopped because the battery is too cold or too hot
+  bool is_temperature_stopped() const { return _isTemperatureStopped; }
 
 private:
   bool _isFull = false;
   bool _isOverVoltage = false;
+  bool _isTemperatureStopped = false;
   uint32_t _overVoltageTime_ms = 0;
   bool _isEndOfChargeDeglitching = false;
   uint32_t _endOfChargeTime_ms = 0;

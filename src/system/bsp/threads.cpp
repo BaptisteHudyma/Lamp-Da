@@ -25,6 +25,7 @@ const uint32_t taskScheduler_taskName = utils::hash("task_sched");
 const uint32_t suntimer_taskName = utils::hash("suntimers");
 const uint32_t ble_cli_taskName = utils::hash("ble_cli");
 const uint32_t print_taskName = utils::hash("print");
+const uint32_t lateStart_taskName = utils::hash("late_start");
 
 const char* const get_name_from_hash(const uint32_t hash)
 {
@@ -48,6 +49,8 @@ const char* const get_name_from_hash(const uint32_t hash)
       return "ble_cli";
     case print_taskName:
       return "print";
+    case lateStart_taskName:
+      return "late_start";
     default:
       break;
   }

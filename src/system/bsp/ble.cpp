@@ -170,18 +170,21 @@ bool load_bluetooth_name(char* bleName)
   return true;
 }
 
-void try_save_bounded_peer(const hal::ble::gap_addr_t& addr)
+/// Save the bounded peer address. Returns false if the address could not be written
+bool try_save_bounded_peer(const hal::ble::gap_addr_t& addr)
 {
-  // Try to load the bounded address file
   hal::filesystem::HAL_File boundFile;
 
-  // load content, without deletion
+  bool saved = false;
+  // open for writing, without deletion
   if (boundFile.open(BLE_BOUND_PEER_FILE, hal::filesystem::HAL_File::OpenType::WRITE) and boundFile.is_open() and
       boundFile.seek(0))
   {
-    boundFile.write(reinterpret_cast<const uint8_t*>(&addr), sizeof(hal::ble::gap_addr_t));
+    saved = boundFile.write(reinterpret_cast<const uint8_t*>(&addr), sizeof(hal::ble::gap_addr_t)) ==
+            sizeof(hal::ble::gap_addr_t);
   }
   boundFile.close();
+  return saved;
 }
 
 } // namespace __private
@@ -247,6 +250,17 @@ static void on_pairing_done(hal::ble::hal_ble_conn_handle_t conn_handle, hal::bl
   __private::identityAddr = resolvedAddr;
   __private::hasBondedPeer = true;
   __private::pairingMode = false;
+
+  // Persist the new owner BEFORE the former keys are deleted: the bound file is otherwise only written at shutdown,
+  // and a reset in between would leave the lamp bound to a peer whose keys are already gone (nobody could connect)
+  const bool ownerSaved = __private::try_save_bounded_peer(__private::identityAddr);
+
+  // The stack keeps the keys of every device that ever paired: only the owner may keep them
+  // If the new owner could not be saved, keep the former keys: they are the way back to the previous owner
+  if (not ownerSaved)
+    bsp::lampda_print("[Bond] Could not save the new owner, the former bonds are kept");
+  else if (hal::ble::hal_ble_remove_bonds_except(resolvedAddr) != HAL_BLE_SUCCESS)
+    bsp::lampda_print("[Bond] Could not remove the former bonds");
 
   bsp::lampda_print("[Bond] Stored identity type=0x%02X %02X:%02X:%02X:%02X:%02X:%02X",
                     static_cast<unsigned>(__private::identityAddr.type),
@@ -503,8 +517,9 @@ void start_advertising(bool allowUnknownConnections)
     // visual signal in case of a status update
     if (not __private::pairingMode)
     {
-      // stop current advertizing
-      callbacks::on_advertising_stops();
+      // really stop the current advertising: the timeout is set when it starts, and starting again while it runs does
+      // nothing. The pairing mode would only get the time left by the standard advertising
+      __private::stop_advertising();
       logic::alerts::manager.raise(logic::alerts::Type::BLUETOOTH_ADVERT);
     }
     // force pairing mode, will accept any connection
@@ -520,6 +535,10 @@ void start_advertising(bool allowUnknownConnections)
     hal::ble::hal_ble_start_advertising(&advertiseParams);
     return;
   }
+
+  // not pairing and nobody paired: nobody is allowed to connect
+  if (not __private::hasBondedPeer)
+    return;
 
   // no need to start again
   if (is_advertising())

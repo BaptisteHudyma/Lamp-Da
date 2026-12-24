@@ -119,7 +119,7 @@ with open(out_src, 'w') as of:
         blen = int(np.ceil(len(btes) * bpp / 32))
 
         print('cmap:', len(cmap), 'comp:', len(btes), '->',
-            len(cmap) * 4 + blen, ', bpp:', bpp)
+              len(cmap) * 4 + blen, ', bpp:', bpp)
         if cmap:
             cmap_i = {v: k for k, v in cmap.items()}
             # print(cmap)
@@ -168,7 +168,8 @@ with open(out_src, 'w') as of:
                     index = cmap[rgb]
                     towrite = None
                     if cbits + bpp > 8:
-                        current = (current << 8) | (index << (16 - bpp - cbits))
+                        current = ((current << 8)
+                                   | (index << (16 - bpp - cbits)))
                         towrite = (current >> 8)
                         current = current & 0xff
                         cbits += bpp - 8
@@ -176,9 +177,9 @@ with open(out_src, 'w') as of:
                     else:
                         current |= index << (8 - bpp - cbits)
                         cbits += bpp
-            if cbits < 8:
-                towrite = current & 0xff
-                data.append(towrite)
+        if cbits > 0:
+            towrite = current & 0xff
+            data.append(towrite)
 
         else:
             print('''  static constexpr uint32_t colormapSize = 0;

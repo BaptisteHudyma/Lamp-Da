@@ -369,71 +369,6 @@ int32_t hal_ble_add_service(hal_ble_service_t* service, const bool addToAdvertis
  */
 int32_t hal_ble_add_characteristic(hal_ble_characteristic_t* characteristic);
 
-/**
- * @brief Update Characteristic Value
- *
- * Changes the current value stored in GATT database.
- * Use for non-callback characteristics or when value changes internally.
- *
- * @param[in] char_handle Characteristic handle (from hal_ble_add_characteristic)
- * @param[in] data New value
- * @param[in] length Number of bytes
- * @return HAL_BLE_SUCCESS or error code
- *
- * @note Does not trigger notifications automatically; call hal_ble_notify() instead
- */
-int32_t hal_ble_set_characteristic_value(hal_ble_char_handle_t char_handle, const uint8_t* data, uint16_t length);
-
-/**
- * @brief Read Current Characteristic Value
- *
- * Retrieves value from GATT database (useful for non-callback characteristics).
- *
- * @param[in] char_handle Characteristic handle
- * @param[out] data Buffer to receive value
- * @param[in] max_length Buffer size
- * @return Number of bytes read, or negative error code
- */
-int32_t hal_ble_get_characteristic_value(hal_ble_char_handle_t char_handle, uint8_t* data, uint16_t max_length);
-
-/* ========== Notifications & Indications ========== */
-
-/**
- * @brief Send Notification to All Connected Centrals
- *
- * Notification: Server sends value change without waiting for acknowledgment.
- * Faster but unreliable (client may miss it).
- *
- * @param[in] char_handle Characteristic handle
- * @param[in] data Updated value
- * @param[in] length Number of bytes
- * @return HAL_BLE_SUCCESS or error code
- *
- * @note Only works for characteristics with HAL_BLE_GATT_PROP_NOTIFY property
- * @note Client must have enabled notifications via CCCD (Client Characteristic Config Descriptor)
- */
-int32_t hal_ble_notify(hal_ble_char_handle_t char_handle, const uint8_t* data, uint16_t length);
-
-/**
- * @brief Send Indication to a Specific Connected Central
- *
- * Indication: Server sends value; Central must send acknowledgment.
- * Slower but reliable (guaranteed delivery).
- *
- * @param[in] conn_handle Connection handle (target Central)
- * @param[in] char_handle Characteristic handle
- * @param[in] data Updated value
- * @param[in] length Number of bytes
- * @return HAL_BLE_SUCCESS or error code
- *
- * @note Only works for characteristics with HAL_BLE_GATT_PROP_INDICATE property
- * @note Client must have enabled indications via CCCD
- */
-int32_t hal_ble_indicate(hal_ble_conn_handle_t conn_handle,
-                         hal_ble_char_handle_t char_handle,
-                         const uint8_t* data,
-                         uint16_t length);
-
 /* ========== Advertising Control ========== */
 
 /**
@@ -529,45 +464,17 @@ int32_t hal_ble_start_pairing(hal_ble_conn_handle_t conn_handle);
  */
 int32_t hal_ble_clear_bonds(void);
 
-/* ========== Device Information ========== */
-
 /**
- * @brief Set Device Name
+ * @brief Forget every stored bond, except the one of the given peer
  *
- * Public name shown in advertisements and GATT Device Information Service.
+ * The BLE stack keeps the keys of every device that ever paired. Use this to keep only the owner of the lamp.
+ * Nothing is removed if the peer to keep has no stored bond (the owner is never locked out by a failed lookup).
  *
- * @param[in] name Device name (max 31 characters recommended)
- * @return HAL_BLE_SUCCESS or error code
+ * @param[in] keep Identity address of the peer to keep
+ *
+ * @return HAL_BLE_SUCCESS, or an error code (nothing was removed)
  */
-int32_t hal_ble_set_device_name(const char* name);
-
-/**
- * @brief Get Device Name
- *
- * @param[out] name Buffer to receive device name
- * @param[in] max_length Buffer size
- * @return Number of bytes written, or negative error code
- */
-int32_t hal_ble_get_device_name(char* name, uint16_t max_length);
-
-/**
- * @brief Set TX Power (Transmit Power)
- *
- * Controls radio transmission strength (affects range and power consumption).
- *
- * @param[in] tx_power_dbm Transmit power in dBm (typical: -40 to +4 dBm)
- * @return HAL_BLE_SUCCESS or error code
- *
- * @note Higher power = greater range but higher battery drain
- */
-int32_t hal_ble_set_tx_power(int8_t tx_power_dbm);
-
-/**
- * @brief Get TX Power
- *
- * @return Current TX power in dBm
- */
-int8_t hal_ble_get_tx_power(void);
+int32_t hal_ble_remove_bonds_except(const gap_addr_t& keep);
 
 /* ========== Debugging & Status ========== */
 
@@ -579,24 +486,6 @@ int8_t hal_ble_get_tx_power(void);
 uint8_t hal_ble_get_connection_count(void);
 
 /**
- * @brief Get Connection State
- *
- * @param[in] conn_handle Connection handle
- * @return true if connected, false otherwise
- */
-bool hal_ble_is_connected(hal_ble_conn_handle_t conn_handle);
-
-/**
- * @brief Get Connection Signal Strength (RSSI)
- *
- * RSSI (Received Signal Strength Indicator) indicates link quality.
- *
- * @param[in] conn_handle Connection handle
- * @return RSSI in dBm (typical: -100 to -20 dBm), or error code
- */
-int8_t hal_ble_get_rssi(hal_ble_conn_handle_t conn_handle);
-
-/**
  * @brief Return the adress of the connected device
  */
 gap_addr_t hal_ble_get_address(hal_ble_conn_handle_t conn_handle);
@@ -605,29 +494,6 @@ gap_addr_t hal_ble_get_address(hal_ble_conn_handle_t conn_handle);
  * Fill a bound key if it exists
  */
 bool hal_ble_can_load_bound_key(hal_ble_conn_handle_t conn_handle);
-
-/* ========== Platform Capabilities ========== */
-
-/**
- * @brief Query BLE Feature Support
- *
- * Some platforms may not support all features.
- */
-enum class hal_ble_feature_t
-{
-  HAL_BLE_FEATURE_BONDING,
-  HAL_BLE_FEATURE_LE_SECURE_CONNECTIONS,
-  HAL_BLE_FEATURE_DLE,        /**< Data Length Extension (larger packets) */
-  HAL_BLE_FEATURE_MULTI_ROLE, /**< Simultaneous Peripheral + Central */
-};
-
-/**
- * @brief Check if Feature is Supported
- *
- * @param[in] feature Feature to query
- * @return true if supported, false otherwise
- */
-bool hal_ble_has_feature(hal_ble_feature_t feature);
 
 /* ========== Constants ========== */
 

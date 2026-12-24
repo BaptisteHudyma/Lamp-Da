@@ -306,7 +306,8 @@ void handle_pattern_select_command(const uint8_t patternIndex, const uint32_t re
     return;
   }
 
-  const auto availableModes = manager.get_modes_count();
+  // the bluetooth group is not the active one yet: use its own size
+  constexpr uint8_t availableModes = modes::bluetooth::BluetoothModes::nbModes;
   if (availableModes <= patternIndex)
   {
     bsp::lampda_print("Unimplemented pattern id %d", patternIndex);
